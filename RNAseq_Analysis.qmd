@@ -33,26 +33,6 @@ library(GO.db)
 library(GOplot)
 ```
 
-# Re-load data
-
-```{r}
-#Reload
-deg_A_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv")
-deg_B_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC_filtered.csv")
-deg_A_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM_filtered.csv")
-deg_B_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM_filtered.csv")
-res_A_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv")
-res_B_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv")
-res_A_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM.csv")
-res_B_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM.csv")
-BMDM.table <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/BMDM_GSEA_NES_FDR.csv")
-BMDC.table <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/BMDC_GSEA_NES_FDR.csv")
-Exon_count_matrix_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/Exon_count_matrix_BMDM.csv")
-Exon_count_matrix_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/Exon_count_matrix_BMDC.csv")
-metadata_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/metadata_BMDM.csv")
-metadata_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/metadata_BMDC.csv")
-```
-
 ```{r}
 #Change Geneid to Genesymbol
 Exon_count_matrix_BMDC <- as.data.frame(Exon_count_matrix_BMDC)
@@ -110,7 +90,15 @@ cat("Kept", sum(count_matrix_BMDC), "genes out of", nrow(count_matrix_BMDC), "\n
 metadata_BMDC$condition <- factor(metadata_BMDC$condition)
 # Optional: set reference level explicitly
 metadata_BMDC$condition <- relevel(metadata_BMDC$condition, ref = "Control")
-design_formula_BMDC <- ~ condition 
+
+# Convert batch to factor
+metadata_BMDC$Batch <- factor(metadata_BMDC$Batch)
+
+# Check experimental design
+table(metadata_BMDC$Batch, metadata_BMDC$condition)
+
+design_formula_BMDC <- batch ~ condition
+
 dds_BMDC <- DESeqDataSetFromMatrix(countData = counts_filt_BMDC,
                               colData = metadata_BMDC,
                               design = design_formula_BMDC)
@@ -129,10 +117,10 @@ deg_B_vs_C_BMDC <- subset(as.data.frame(res_B_vs_C_BMDC), padj < 0.05 & abs(log2
 ```
 
 ```{r}
-write.csv(as.data.frame(res_A_vs_C_BMDC), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv", row.names = TRUE)
-write.csv(as.data.frame(res_B_vs_C_BMDC), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDC.csv", row.names = TRUE)
-write.csv(deg_A_vs_C_BMDC, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC_filtered.csv", row.names = TRUE)
-write.csv(deg_B_vs_C_BMDC, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDC_filtered.csv", row.names = TRUE)
+write.csv(as.data.frame(res_A_vs_C_BMDC), file =  "DESeq2_A_vs_C_BMDC.csv", row.names = TRUE)
+write.csv(as.data.frame(res_B_vs_C_BMDC), file =  "DESeq2_B_vs_C_BMDC.csv", row.names = TRUE)
+write.csv(deg_A_vs_C_BMDC, file =  "DESeq2_A_vs_C_BMDC_filtered.csv", row.names = TRUE)
+write.csv(deg_B_vs_C_BMDC, file =  "DESeq2_B_vs_C_BMDC_filtered.csv", row.names = TRUE)
 ```
 
 ### 2. Visualization DEG
@@ -242,8 +230,8 @@ pheatmap(mat_BMDC, annotation_col = anno_BMDC, show_rownames = TRUE, main = "Act
 
 ```{r}
 # Read in the .gmt file
-go <- read.gmt("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/m5.all.v2026.1.Mm.symbols.gmt")
-immune <- read.gmt("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/m7.all.v2026.1.Mm.symbols.gmt")
+go <- read.gmt("m5.all.v2026.1.Mm.symbols.gmt")
+immune <- read.gmt("m7.all.v2026.1.Mm.symbols.gmt")
 ```
 
 #### A vs C
@@ -814,7 +802,7 @@ for (id in kegg_flt_AC$ID) {
   p <- plots[[which(kegg_flt_AC$ID == id)]]
   print(p)
   
- fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/KEGG/GSEA_KEGG_", id, ".png")
+ fname <- paste0("GSEA_KEGG_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -889,9 +877,7 @@ for (i in seq_along(go_flt_AC$Description)) {
   print(p_go)
   
   fname <- paste0(
-    "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/",
-    "RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/",
-    "Targeted/GOBP/GSEA_GO_", id_go, ".png"
+    "GSEA_GO_", id_go, ".png"
   )
   
   ggsave(
@@ -966,7 +952,7 @@ for (id in msig_flt_AC$ID) {
   p <- plots[[which(msig_flt_AC$ID == id)]]
   print(p)
   
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/MsigDB/GSEA_Msig_", id, ".png")
+  fname <- paste0("GSEA_Msig_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -1055,7 +1041,7 @@ plots <- lapply(kegg_flt_BC$ID, function(id) {
 for (id in kegg_flt_BC$ID) {
   p <- plots[[which(kegg_flt_BC$ID == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/KEGG/GSEA_KEGG_B_", id, ".png")
+  fname <- paste0("GSEA_KEGG_B_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -1120,7 +1106,7 @@ plots <- lapply(go_flt_BC$ID, function(id) {
 for (id in go_flt_BC$Description) {
   p <- plots[[which(go_flt_BC$Description == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/GOBP/GSEA_GO_B_", id, ".png")
+  fname <- paste0("GSEA_GO_B_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -1192,7 +1178,7 @@ for (id in msig_flt_BC$ID) {
   p <- plots[[which(msig_flt_BC$ID == id)]]
   print(p)
   
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/MSigDB/GSEA_MSig_B_", id, ".png")
+  fname <- paste0("GSEA_MSig_B_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -1230,8 +1216,8 @@ pathway_gene_collapsed <- go %>%
 ```
 
 ```{r}
-write.csv(as.data.frame(expr_long), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/expr_long.csv", row.names = TRUE)
-write.csv(as.data.frame(pathway_gene_collapsed), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/pathway_gene_collapsed.csv", row.names = TRUE)
+write.csv(as.data.frame(expr_long), file =  "Cexpr_long.csv", row.names = TRUE)
+write.csv(as.data.frame(pathway_gene_collapsed), file =  "pathway_gene_collapsed.csv", row.names = TRUE)
 ```
 
 ```{r}
@@ -1400,12 +1386,12 @@ GSEA_plots_BMDC <- list(
   Ridge_MSig_B_vs_C_BMDC = p2_msig_BC,
   Dotplot_MSig_B_vs_C_BMDC = p3_msig_BC
 )
-output_dir1 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Antigen_presenting_plots"
-output_dir2 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Adap_immune_plots"
-output_dir3 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Antigen_IB_plots"
-output_dir4 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Endolyso_plots"
-output_dir5 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Cytokine_plots"
-output_dir6 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Antigen_II_plots"
+output_dir1 <- "BMDC/Antigen_presenting_plots"
+output_dir2 <- "BMDC/Adap_immune_plots"
+output_dir3 <- "BMDC/Antigen_IB_plots"
+output_dir4 <- "BMDC/Endolyso_plots"
+output_dir5 <- "BMDC/Cytokine_plots"
+output_dir6 <- "BMDC/Antigen_II_plots"
 dir.create(output_dir1, showWarnings = FALSE)
 dir.create(output_dir2, showWarnings = FALSE)
 dir.create(output_dir3, showWarnings = FALSE)
@@ -1418,7 +1404,7 @@ dir.create(output_dir6, showWarnings = FALSE)
 for (name in names(plots)) {
   ggsave(
     filename = paste0(name, ".png"),
-    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC",
+    path = "BMDC",
     plot = plots[[name]],
     width = 6,
     height = 5,
@@ -1429,7 +1415,7 @@ for (name in names(plots)) {
 for (name in names(GSEA_plots_BMDC)) {
   ggsave(
     filename = paste0(name, ".png"),
-    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC",
+    path = "BMDC",
     plot = GSEA_plots_BMDC[[name]],
     width = 10,
     height = 5,
@@ -1524,7 +1510,7 @@ for (g in plots) {
 ```{r}
 # Filter lowly expressed genes
 # Keep genes with at least 10 total counts across all samples (simple rule)
-count_matrix_BMDM <- rowSums(Exon_count_matrix_BMDM) >= 20
+count_matrix_BMDM <- rowSums(Exon_count_matrix_BMDM) >= 10
 counts_filt_BMDM <- Exon_count_matrix_BMDM[count_matrix_BMDM, ]
 cat("Kept", sum(count_matrix_BMDM), "genes out of", nrow(count_matrix_BMDM), "\n")
 
@@ -1532,7 +1518,15 @@ cat("Kept", sum(count_matrix_BMDM), "genes out of", nrow(count_matrix_BMDM), "\n
 metadata_BMDM$condition <- factor(metadata_BMDM$condition)
 # Optional: set reference level explicitly
 metadata_BMDM$condition <- relevel(metadata_BMDM$condition, ref = "Control")
-design_formula_BMDM <- ~ condition 
+
+# Convert batch to factor
+metadata_BMDM$Batch <- factor(metadata_BMDM$Batch)
+
+# Check experimental design
+table(metadata_BMDM$Batch, metadata_BMDM$condition)
+
+design_formula_BMDM <- batch ~ condition
+
 dds_BMDM <- DESeqDataSetFromMatrix(countData = counts_filt_BMDM,
                               colData = metadata_BMDM,
                               design = design_formula_BMDM)
@@ -1551,10 +1545,10 @@ deg_B_vs_C_BMDM <- subset(as.data.frame(res_B_vs_C_BMDM), padj < 0.05 & abs(log2
 ```
 
 ```{r}
-write.csv(as.data.frame(res_A_vs_C_BMDM), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM.csv", row.names = TRUE)
-write.csv(as.data.frame(res_B_vs_C_BMDM), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDM.csv", row.names = TRUE)
-write.csv(deg_A_vs_C_BMDM, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM_filtered.csv", row.names = TRUE)
-write.csv(deg_B_vs_C_BMDM, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDM_filtered.csv", row.names = TRUE)
+write.csv(as.data.frame(res_A_vs_C_BMDM), file =  "DESeq2_A_vs_C_BMDM.csv", row.names = TRUE)
+write.csv(as.data.frame(res_B_vs_C_BMDM), file =  "DESeq2_B_vs_C_BMDM.csv", row.names = TRUE)
+write.csv(deg_A_vs_C_BMDM, file =  "DESeq2_A_vs_C_BMDM_filtered.csv", row.names = TRUE)
+write.csv(deg_B_vs_C_BMDM, file =  "DESeq2_B_vs_C_BMDM_filtered.csv", row.names = TRUE)
 ```
 
 ### 2. Visualization DEG
@@ -2226,7 +2220,7 @@ plots <- lapply(kegg_flt_AM$ID, function(id) {
 for (id in kegg_flt_AM$ID) {
   p <- plots[[which(kegg_flt_AM$ID == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/KEGG/GSEA_KEGG_", id, ".png")
+  fname <- paste0("GSEA_KEGG_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -2289,7 +2283,7 @@ plots <- lapply(go_flt_AM$ID, function(id) {
 for (id in go_flt_AM$Description) {
   p <- plots[[which(go_flt_AM$Description == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/GOBP/GSEA_GO_", id, ".png")
+  fname <- paste0("GSEA_GO_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -2359,7 +2353,7 @@ plots <- lapply(msig_flt_AM$ID, function(id) {
 for (id in msig_flt_AM$ID) {
   p <- plots[[which(msig_flt_AM$ID == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/MSigDB/GSEA_Msig_", id, ".png")
+  fname <- paste0("GSEA_Msig_", id, ".png")
   
   ggsave(
     filename = fname,
@@ -2447,7 +2441,7 @@ plots <- lapply(kegg_flt_BM$ID, function(id) {
 for (id in kegg_flt_BM$ID) {
   p <- plots[[which(kegg_flt_BM$ID == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/KEGG/GSEA_KEGG_B", id, ".png")
+  fname <- paste0("GSEA_KEGG_B", id, ".png")
   
   ggsave(
     filename = fname,
@@ -2510,7 +2504,7 @@ plots <- lapply(go_flt_BM$ID, function(id) {
 for (id in go_flt_BM$Description) {
   p <- plots[[which(go_flt_BM$Description == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/GOBP/GSEA_GO_B_", id, ".png")
+  fname <- paste0("GSEA_GO_B_", id, ".png")
   ggsave(
     filename = fname,
     plot = p,
@@ -2579,7 +2573,7 @@ plots <- lapply(msig_flt_BM$ID, function(id) {
 for (id in msig_flt_BM$ID) {
   p <- plots[[which(msig_flt_BM$ID == id)]]
   print(p)
-  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/MSigDB/GSEA_Msig_B", id, ".png")
+  fname <- paste0("GSEA_Msig_B", id, ".png")
   
   ggsave(
     filename = fname,
@@ -2613,7 +2607,7 @@ expr_long_M <- expr_long_M %>%
 ```
 
 ```{r}
-write.csv(as.data.frame(expr_long_M), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/expr_long_M.csv", row.names = TRUE)
+write.csv(as.data.frame(expr_long_M), file =  "expr_long_M.csv", row.names = TRUE)
 ```
 
 ```{r}
@@ -3017,14 +3011,14 @@ GSEA_plots_BMDM <- list(
   Ridge_MSig_B_vs_C_BMDM = p2_msig_BM,
   Dotplot_MSig_B_vs_C_BMDM = p3_msig_BM)
 
-output_dir1M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Antigen_presenting_plots"
-output_dir2M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Adap_immune_plots"
-output_dir3M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Antigen_IB_plots"
-output_dir4M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Endolyso_plots"
-output_dir5M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Cytokine_plots"
-output_dir6M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Antigen_II_plots"
-output_dir7M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Imflammation_plots"
-output_dir8M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Clathrin_plots"
+output_dir1M <- "BMDM/Antigen_presenting_plots"
+output_dir2M <- "BMDM/Adap_immune_plots"
+output_dir3M <- "BMDM/Antigen_IB_plots"
+output_dir4M <- "BMDM/Endolyso_plots"
+output_dir5M <- "BMDM/Cytokine_plots"
+output_dir6M <- "BMDM/Antigen_II_plots"
+output_dir7M <- "BMDM/Imflammation_plots"
+output_dir8M <- "BMDM/Clathrin_plots"
 dir.create(output_dir1M, showWarnings = FALSE)
 dir.create(output_dir2M, showWarnings = FALSE)
 dir.create(output_dir3M, showWarnings = FALSE)
