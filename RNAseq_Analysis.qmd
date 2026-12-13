@@ -1,0 +1,3387 @@
+---
+title: "LNPs vs MLNP2"
+format: html
+editor: visual
+---
+
+# Library acquired
+
+```{r, Warning = FALSE}
+# Load libraries
+library(DESeq2)
+library(tidyverse)
+library(EnhancedVolcano)  
+library(pheatmap)         
+library(AnnotationDbi)    
+library(readxl)
+library("apeglm")
+library(org.Mm.eg.db)
+library(org.Hs.eg.db)
+library(dplyr)
+library(shadowtext)
+library(clusterProfiler)
+library(enrichplot)
+library(msigdbr)
+library(ggplot2)
+library(ggpubr)
+library(stringr)
+library(fgsea)
+library(BiocParallel)
+library(igraph)
+library(ggraph)
+library(GO.db)
+library(GOplot)
+```
+
+# Re-load data
+
+```{r}
+#Reload
+deg_A_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv")
+deg_B_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC_filtered.csv")
+deg_A_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM_filtered.csv")
+deg_B_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM_filtered.csv")
+res_A_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv")
+res_B_vs_C_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv")
+res_A_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM.csv")
+res_B_vs_C_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM.csv")
+BMDM.table <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/BMDM_GSEA_NES_FDR.csv")
+BMDC.table <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/BMDC_GSEA_NES_FDR.csv")
+Exon_count_matrix_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/Exon_count_matrix_BMDM.csv")
+Exon_count_matrix_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/Exon_count_matrix_BMDC.csv")
+metadata_BMDM <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/metadata_BMDM.csv")
+metadata_BMDC <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/metadata_BMDC.csv")
+```
+
+```{r}
+#Change Geneid to Genesymbol
+Exon_count_matrix_BMDC <- as.data.frame(Exon_count_matrix_BMDC)
+Exon_count_matrix_BMDC$Geneid <- substr(Exon_count_matrix_BMDC$Geneid, 1, 18)
+gene_ids <- Exon_count_matrix_BMDC$Geneid
+symbols <- mapIds(org.Mm.eg.db,
+                  keys = gene_ids,
+                  keytype = "ENSEMBL",   # change to "SYMBOL" if input is symbols
+                  column = "SYMBOL",
+                  multiVals = "first")
+Exon_count_matrix_BMDC$gene_symbol <- symbols
+
+Exon_count_matrix_BMDC <- Exon_count_matrix_BMDC %>%
+  filter(!is.na(gene_symbol)) %>%           # remove NA gene_id rows
+  distinct(gene_symbol, .keep_all = TRUE)   # keep first occurrence
+
+rownames(Exon_count_matrix_BMDC) <- as.character(Exon_count_matrix_BMDC[[ncol(Exon_count_matrix_BMDC)]])
+Exon_count_matrix_BMDC <- Exon_count_matrix_BMDC[, setdiff(names(Exon_count_matrix_BMDC), "Geneid"), drop = FALSE]
+Exon_count_matrix_BMDC <- Exon_count_matrix_BMDC[, setdiff(names(Exon_count_matrix_BMDC), "gene_symbol"), drop = FALSE]
+```
+
+```{r}
+#BMDM
+Exon_count_matrix_BMDM <- as.data.frame(Exon_count_matrix_BMDM)
+Exon_count_matrix_BMDM$Geneid <- substr(Exon_count_matrix_BMDM$Geneid, 1, 18)
+gene_ids <- Exon_count_matrix_BMDM$Geneid
+symbols <- mapIds(org.Mm.eg.db,
+                  keys = gene_ids,
+                  keytype = "ENSEMBL",   # change to "SYMBOL" if input is symbols
+                  column = "SYMBOL",
+                  multiVals = "first")
+Exon_count_matrix_BMDM$gene_symbol <- symbols
+
+Exon_count_matrix_BMDM <- Exon_count_matrix_BMDM %>%
+  filter(!is.na(gene_symbol)) %>%           # remove NA gene_id rows
+  distinct(gene_symbol, .keep_all = TRUE)   # keep first occurrence
+
+rownames(Exon_count_matrix_BMDM) <- as.character(Exon_count_matrix_BMDM[[ncol(Exon_count_matrix_BMDM)]])
+Exon_count_matrix_BMDM <- Exon_count_matrix_BMDM[, setdiff(names(Exon_count_matrix_BMDM), "Geneid"), drop = FALSE]
+Exon_count_matrix_BMDM<- Exon_count_matrix_BMDM[, setdiff(names(Exon_count_matrix_BMDM), "gene_symbol"), drop = FALSE]
+```
+
+## I. BMDC
+
+### 1. DESeq2 result
+
+```{r}
+# Filter lowly expressed genes
+# Keep genes with at least 10 total counts across all samples (simple rule)
+count_matrix_BMDC <- rowSums(Exon_count_matrix_BMDC) >= 10
+counts_filt_BMDC <- Exon_count_matrix_BMDC[count_matrix_BMDC, ]
+cat("Kept", sum(count_matrix_BMDC), "genes out of", nrow(count_matrix_BMDC), "\n")
+
+# Make sure condition is a factor with a baseline level
+metadata_BMDC$condition <- factor(metadata_BMDC$condition)
+# Optional: set reference level explicitly
+metadata_BMDC$condition <- relevel(metadata_BMDC$condition, ref = "Control")
+design_formula_BMDC <- ~ condition 
+dds_BMDC <- DESeqDataSetFromMatrix(countData = counts_filt_BMDC,
+                              colData = metadata_BMDC,
+                              design = design_formula_BMDC)
+dds_BMDC <- dds_BMDC[rowSums(counts(dds_BMDC)) >= 10, ]
+dds_BMDC <- DESeq(dds_BMDC)
+res_A_vs_C_BMDC <- results(dds_BMDC, contrast = c("condition", "LNPs", "Control"))
+res_B_vs_C_BMDC <- results(dds_BMDC, contrast = c("condition", "MLNP2", "Control"))
+res_A_vs_C_BMDC <- lfcShrink(dds_BMDC, coef = "condition_LNPs_vs_Control", type = "apeglm")
+res_B_vs_C_BMDC <- lfcShrink(dds_BMDC, coef = "condition_MLNP2_vs_Control", type = "apeglm")
+res_A_vs_C_BMDC <- res_A_vs_C_BMDC[order(res_A_vs_C_BMDC$padj), ]
+res_B_vs_C_BMDC <- res_B_vs_C_BMDC[order(res_B_vs_C_BMDC$padj), ]
+summary(res_A_vs_C_BMDC)
+summary(res_B_vs_C_BMDC)
+deg_A_vs_C_BMDC <- subset(as.data.frame(res_A_vs_C_BMDC), padj < 0.05 & abs(log2FoldChange) >= 1)
+deg_B_vs_C_BMDC <- subset(as.data.frame(res_B_vs_C_BMDC), padj < 0.05 & abs(log2FoldChange) >= 1)
+```
+
+```{r}
+write.csv(as.data.frame(res_A_vs_C_BMDC), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC.csv", row.names = TRUE)
+write.csv(as.data.frame(res_B_vs_C_BMDC), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDC.csv", row.names = TRUE)
+write.csv(deg_A_vs_C_BMDC, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDC_filtered.csv", row.names = TRUE)
+write.csv(deg_B_vs_C_BMDC, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDC_filtered.csv", row.names = TRUE)
+```
+
+### 2. Visualization DEG
+
+```{r}
+# Transform for visualization (variance stabilizing transform)
+vsd_BMDC <- vst(dds_BMDC, blind = FALSE)
+
+# PCA
+PCAcon <- plotPCA(vsd_BMDC, intgroup = "condition")
+PCAsam <- plotPCA(vsd_BMDC, intgroup = "sample")
+
+# Sample distance heatmap
+sampleDists_BMDC <- dist(t(assay(vsd_BMDC)))
+sampleDistMatrix_BMDC <- as.matrix(sampleDists_BMDC)
+heatmapdis <- pheatmap(sampleDistMatrix_BMDC, clustering_distance_rows = sampleDists_BMDC,
+         clustering_distance_cols = sampleDists_BMDC, main = "Sample distances")
+
+# MA plot & Volcano
+MAA <- plotMA(res_A_vs_C_BMDC, ylim = c(-4, 4))
+MAB <- plotMA(res_B_vs_C_BMDC, ylim = c(-4, 4))
+
+volcanoCA <- EnhancedVolcano(res_A_vs_C_BMDC,
+  lab = rownames(res_A_vs_C_BMDC),
+  x = 'log2FoldChange',
+  y = 'padj',
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  title = 'Treatment A vs Control (BMDC)',
+  ylim = c(0,400)
+)
+volcanoCB <- EnhancedVolcano(res_B_vs_C_BMDC,
+  lab = rownames(res_B_vs_C_BMDC),
+  x = 'log2FoldChange',
+  y = 'padj',
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  title = 'Treatment B vs Control (BMDC)',
+  ylim = c(0,400)
+)
+print(PCAcon)
+print(PCAsam)
+print(volcanoCA)
+print(volcanoCB)
+```
+
+```{r}
+ggsave(
+    filename = "PCAconC.png",
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1",
+    plot = PCAcon,
+    width = 6,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+ggsave(
+    filename = "PCAsamC.png",
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1",
+    plot = PCAsam,
+    width = 6,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+```
+
+```{r}
+# Heatmap
+endosomal_genes <- c(
+  "Tlr3",    # endosomal dsRNA sensor
+  "Ifih1",   # MDA5, RNA sensing linked to endosomal signaling
+  "Rigi",    # DDX58, antiviral endosomal cross-talk
+  "Nod2",    # bacterial sensing, endosomal/autophagy interface
+  "Zc3hav1", # antiviral RNA binding, endosomal viral restriction
+  "Oas1"     # antiviral RNA degradation linked to endosomal IFN pathways
+)
+
+dc_activation_genes <- c(
+  "Stat1",     # IFN-driven antigen presentation
+  "Irf7",      # DC maturation, cross-presentation licensing
+  "Peli1",     # TLR signaling, endosomal trafficking
+  "Tnfaip3",   # A20, controls DC activation threshold
+  "Tnfaip6",   # ECM binding, phagocytosis-associated
+  "Il15",      # DC-mediated cross-priming
+  "Il27"       # DC-T cell crosstalk
+)
+```
+
+```{r}
+endosomal_genes_BMDC <- intersect(endosomal_genes, rownames(vsd_BMDC))
+mat_BMDC <- assay(vsd_BMDC)[endosomal_genes_BMDC, ]
+mat_BMDC <- t(scale(t(mat_BMDC)))  # z-score per gene
+anno_BMDC <- data.frame(condition = metadata_BMDC$condition)
+rownames(anno_BMDC) <- metadata_BMDC$sample
+pheatmap(mat_BMDC, annotation_col = anno_BMDC, show_rownames = TRUE, main = "Ensomal genes DEGs")
+
+activation_genes_BMDC <- intersect(dc_activation_genes, rownames(vsd_BMDC))
+mat_BMDC <- assay(vsd_BMDC)[activation_genes_BMDC, ]
+mat_BMDC <- t(scale(t(mat_BMDC)))  # z-score per gene
+anno_BMDC <- data.frame(condition = metadata_BMDC$condition)
+rownames(anno_BMDC) <- metadata_BMDC$sample
+pheatmap(mat_BMDC, annotation_col = anno_BMDC, show_rownames = TRUE, main = "Activation genes DEGs")
+```
+
+### 3. Visualization pathway
+
+```{r}
+# Read in the .gmt file
+go <- read.gmt("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/m5.all.v2026.1.Mm.symbols.gmt")
+immune <- read.gmt("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/m7.all.v2026.1.Mm.symbols.gmt")
+```
+
+#### A vs C
+
+```{r}
+# Subset to the genes that are present in dataset
+genes_in_data_A_BMDC <- row.names(deg_A_vs_C_BMDC)
+go <- go[go$gene %in% genes_in_data_A_BMDC,] 
+#DEG result
+deg_A_vs_C_BMDC <- deg_A_vs_C_BMDC %>% mutate(diffexpressed = case_when(
+  log2FoldChange > 0 & padj < 0.05 ~ 'UP',
+  log2FoldChange < 0 & padj < 0.05 ~ 'DOWN',
+  padj > 0.05 ~ 'NO'))
+  deg_A_vs_C_BMDC <- deg_A_vs_C_BMDC[deg_A_vs_C_BMDC$diffexpressed != 'NO', ]
+deg_A_vs_C_BMDC$diffexpressed <- gsub('DOWN', "Downregulated", gsub('UP', "Upregulated", deg_A_vs_C_BMDC$diffexpressed))
+unique(deg_A_vs_C_BMDC$diffexpressed)
+deg_results_list_BMDC_A <- split(deg_A_vs_C_BMDC, deg_A_vs_C_BMDC$diffexpressed)
+# Run clusterProfiler on each sub-dataframe
+result_BMDC_A <- lapply(names(deg_results_list_BMDC_A),
+                 function(x) enricher(gene = rownames(deg_results_list_BMDC_A[[x]]),
+                                      TERM2GENE = go))
+names(result_BMDC_A) <- names(deg_results_list_BMDC_A)
+#Convert the list of enrichResults for each sample_pattern to a dataframe with the pathways
+res_df_BMDC_A <- lapply(names(result_BMDC_A), function(x) rbind(result_BMDC_A[[x]]@result))
+names(res_df_BMDC_A) <- names(result_BMDC_A)
+res_df_BMDC_A <- do.call(rbind, res_df_BMDC_A)
+head(res_df_BMDC_A)
+res_df_BMDC_A <- res_df_BMDC_A %>% mutate(minuslog10padj = -log10(p.adjust),
+                            pathway_name = gsub('\\.GOBP.*$|\\.KEGG.*$|\\.REACTOME.*$|\\.GOCC.*$|\\.GOMF.*$', '', rownames(res_df_BMDC_A)))
+```
+
+#### B vs C
+
+```{r}
+# Subset to the genes that are present in dataset
+genes_in_data_B_BMDC <- row.names(deg_B_vs_C_BMDC)
+go <- go[go$gene %in% genes_in_data_B_BMDC,] 
+#DEG result
+deg_B_vs_C_BMDC <- deg_B_vs_C_BMDC %>% mutate(diffexpressed = case_when(
+  log2FoldChange > 0 & padj < 0.05 ~ 'UP',
+  log2FoldChange < 0 & padj < 0.05 ~ 'DOWN',
+  padj > 0.05 ~ 'NO'))
+  deg_B_vs_C_BMDC <- deg_B_vs_C_BMDC[deg_B_vs_C_BMDC$diffexpressed != 'NO', ]
+deg_B_vs_C_BMDC$diffexpressed <- gsub('DOWN', "Downregulated", gsub('UP', "Upregulated", deg_B_vs_C_BMDC$diffexpressed))
+unique(deg_B_vs_C_BMDC$diffexpressed)
+deg_results_list_BMDC_B <- split(deg_B_vs_C_BMDC, deg_B_vs_C_BMDC$diffexpressed)
+# Run clusterProfiler on each sub-dataframe
+result_BMDC_B <- lapply(names(deg_results_list_BMDC_B),
+                 function(x) enricher(gene = rownames(deg_results_list_BMDC_B[[x]]),
+                                      TERM2GENE = go))
+names(result_BMDC_B) <- names(deg_results_list_BMDC_B)
+#Convert the list of enrichResults for each sample_pattern to a dataframe with the pathways
+res_df_BMDC_B <- lapply(names(result_BMDC_B), function(x) rbind(result_BMDC_B[[x]]@result))
+names(res_df_BMDC_B) <- names(result_BMDC_B)
+res_df_BMDC_B <- do.call(rbind, res_df_BMDC_B)
+head(res_df_BMDC_B)
+res_df_BMDC_B <- res_df_BMDC_B %>% mutate(minuslog10padj = -log10(p.adjust),
+                            pathway_name = gsub('\\.GOBP.*$|\\.KEGG.*$|\\.REACTOME.*$|\\.GOCC.*$|\\.GOMF.*$', '', rownames(res_df_BMDC_B)))
+```
+
+#### Top 20 Upregulated
+
+```{r}
+viral_response <- c(
+  "GOBP_RESPONSE_TO_DSRNA",
+  "GOBP_CELLULAR_RESPONSE_TO_EXOGENOUS_DSRNA",
+  "GOBP_CELLULAR_RESPONSE_TO_DSRNA",
+  "GOBP_DEFENSE_RESPONSE_TO_VIRUS"
+)
+viral_A <- res_df_BMDC_A %>%
+  filter(Description %in% viral_response, pathway_name == "Upregulated") %>%
+  mutate(
+    qscore = -log10(p.adjust),
+    Comparison = "MLNP2"
+  )
+
+viral_B <- res_df_BMDC_B %>%
+  filter(Description %in% viral_response, pathway_name == "Upregulated") %>%
+  mutate(
+    qscore = -log10(p.adjust),
+    Comparison = "LNPs"
+  )
+
+viral_df <- bind_rows(
+  viral_B,
+  viral_A
+)
+path_order <- viral_df %>%
+  group_by(Description) %>%
+  summarise(max_qscore = max(qscore)) %>%
+  arrange(max_qscore) %>%
+  pull(Description)
+
+viral_df$Description <- factor(
+  viral_df$Description,
+  levels = path_order
+)
+viral.BMDC.plot <- ggplot(
+  viral_df,
+  aes(
+    x = qscore,
+    y = Description,
+    size = Count,
+    color = p.adjust
+  )
+) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Comparison, ncol = 2) +
+  scale_size_continuous(range = c(3,15)) +
+  scale_color_gradient(
+    low = "orange",
+    high = "blue"
+  ) +
+  theme_bw()+
+  labs(
+    x = "-log10(FDR q-value)",
+    y = NULL,
+    size = "Gene count",
+    color = "Adjusted p value",
+    title = "Upregulated Pathways (BMDC)"
+  )
+viral.BMDC.plot
+```
+
+```{r}
+top_BMDC_A_up <- ggplot(top20_BMDC_A,
+       aes(x = -log10(p.adjust),
+           y = reorder(Description, GeneRatio),
+           size = Count,
+           color = p.adjust)) +
+  geom_point() +
+  scale_color_continuous(low = "red", high = "blue",
+                         trans = "reverse") +
+  xlim(0,20)+
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5))+
+  labs(
+    title = "Upregulated Pathway Enrichment (A vs C)",
+    x = "-log10(Adjusted p value)",
+    y = "Pathway",
+    color = "Adj P value",
+    size = "Gene count"
+  )
+
+top_BMDC_B_up <- ggplot(top20_BMDC_B,
+       aes(x = -log10(p.adjust),
+           y = reorder(Description, GeneRatio),
+           size = Count,
+           color = p.adjust)) +
+  geom_point() +
+  scale_color_continuous(low = "red", high = "blue",
+                         trans = "reverse") +
+  xlim(0,20)+
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5))+
+  labs(
+    title = "Upregulated Pathway Enrichment (B vs C)",
+    x = "-log10(Adjusted p value)",
+    y = "Pathway",
+    color = "Adj P value",
+    size = "Gene count"
+  )
+top_BMDC_A_up
+top_BMDC_B_up
+```
+
+#### Top 20 Downregulated
+
+```{r}
+top20_BMDC_A_down <- res_df_BMDC_A %>%
+  filter(pathway_name == "Downregulated") %>%              # or logFC < 0
+  arrange(p.adjust) %>%
+  slice(1:20)
+
+top20_BMDC_A_down$ID <- factor(
+  top20_BMDC_A_down$ID,
+  levels = rev(top20_BMDC_A_down$ID)
+)
+
+top_BMDC_A_down <- ggplot(top20_BMDC_A_down,
+       aes(x = ID,
+           y = -log10(p.adjust),
+           size = Count,
+           color = p.adjust)) +
+  geom_point(alpha = 0.8) +
+  coord_flip() +
+  scale_color_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  scale_size(range = c(3, 10)) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_text(size = 6),
+    axis.text.x = element_text(size = 6),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    title = "Downregulated Pathway Enrichment (A vs C)",
+    x = "Pathway",
+    y = "-log10(adjusted p value)",
+    color = "Adj p value",
+    size = "Gene count"
+  )
+top_BMDC_A_down
+```
+
+```{r}
+top20_BMDC_B_down <- res_df_BMDC_B %>%
+  filter(pathway_name == "Downregulated") %>%              # or logFC < 0
+  arrange(p.adjust) %>%
+  slice(1:20)
+
+top20_BMDC_B_down$ID <- factor(
+  top20_BMDC_B_down$ID,
+  levels = rev(top20_BMDC_B_down$ID)
+)
+
+top_BMDC_B_down <- ggplot(top20_BMDC_B_down,
+       aes(x = ID,
+           y = -log10(p.adjust),
+           size = Count,
+           color = p.adjust)) +
+  geom_point(alpha = 0.8) +
+  coord_flip() +
+  scale_color_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  scale_size(range = c(4, 10)) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_text(size = 6),
+    axis.text.x = element_text(size = 6),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    title = "Downregulated Pathway Enrichment (B vs C)",
+    x = "Pathway",
+    y = "-log10(adjusted p value)",
+    color = "Adj p value",
+    size = "Gene count"
+  )
+top_BMDC_B_down
+```
+
+#### Targeted pathway
+
+```{r}
+# Immune activation pathway
+immune_activation <- c(
+  "GOBP_ADAPTIVE_IMMUNE_RESPONSE",
+  "GOBP_IMMUNE_SYSTEM_DEVELOPMENT",
+  "GOBP_ANTIGEN_PROCESSING_AND_PRESENTATION",
+  "GOBP_ANTIGEN_PROCESSING_AND_PRESENTATION_VIA_MHC_CLASS_IB",
+  "GOBP_ANTIGEN_PROCESSING_AND_PRESENTATION_OF_PEPTIDE_ANTIGEN_VIA_MHC_CLASS_I
+",
+  "GOBP_CYTOKINE_PRODUCTION",
+  "GOBP_TYPE_II_INTERFERON_PRODUCTION",
+  "GOBP_INTERFERON_ALPHA_PRODUCTION",
+  "GOBP_MYELOID_LEUKOCYTE_ACTIVATION",
+  "GOBP_ANTIGEN_PROCESSING_AND_PRESENTATION_OF_ENDOGENOUS_ANTIGEN"
+)
+
+# Filter the dataset for the selected pathways and calculate qscore
+filtered_up_data_A <- subset(res_df_BMDC_A, Description %in%immune_activation) %>%
+mutate(qscore = -log(p.adjust, base = 10)) %>% filter(pathway_name == "Upregulated")
+filtered_up_data_B <- subset(res_df_BMDC_B, Description %in%immune_activation) %>%
+mutate(qscore = -log(p.adjust, base = 10)) %>% filter(pathway_name == "Upregulated")
+
+#Plot
+immuneA <- ggplot(
+  filtered_up_data_A,
+  aes(
+    x = qscore,
+    y = reorder(Description, qscore),
+    size = Count,
+    color = qscore
+  )
+) +
+  geom_point(alpha = 0.8) +
+  scale_color_gradient(
+    low = "blue",
+    high = "red",
+    limits = c(0, 4),
+    breaks = c(0, 1, 2, 3, 4)
+  ) +
+  scale_size_continuous(
+    range = c(2, 12)
+  ) +
+  scale_x_continuous(limits = c(0, 4)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = "-log10(FDR q-value)",
+    y = NULL,
+    size = "Gene count",
+    color = "qscore",
+    title = "Upregulated Pathways (A vs C)"
+  )
+immuneB <- ggplot(
+  filtered_up_data_B,
+  aes(
+    x = qscore,
+    y = reorder(Description, qscore),
+    size = Count,
+    color = qscore
+  )
+) +
+  geom_point(alpha = 0.8) +
+  scale_color_gradient(
+    low = "blue",
+    high = "red",
+    limits = c(0, 4),
+    breaks = c(0, 1, 2, 3, 4)
+  ) +
+  scale_size_continuous(
+    range = c(2, 12)
+  ) +
+  scale_x_continuous(limits = c(0, 4)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = "-log10(FDR q-value)",
+    y = NULL,
+    size = "Gene count",
+    color = "qscore",
+    title = "Upregulated Pathways (B vs C)"
+  )
+print(immuneA)
+print(immuneB)
+```
+
+```{r}
+# Immune activation pathway
+endo <- c(
+  "GOCC_EARLY_ENDOSOME",
+  "GOCC_LATE_ENDOSOME",
+  "GOBP_RECEPTOR_MEDIATED_ENDOCYTOSIS",
+  "GOBP_REGULATION_OF_RECEPTOR_MEDIATED_ENDOCYTOSIS",
+  "GOBP_ENDOSOMAL_TRANSPORT",
+  "GOCC_RECYCLING_ENDOSOME",
+  "GOBP_ENDOLYSOSOMAL_TOLL_LIKE_RECEPTOR_SIGNALING_PATHWAY"
+)
+
+# Filter the dataset for the selected pathways and calculate qscore
+filtered_up_data_A_endo <- subset(res_df_BMDC_A, Description %in%endo) %>%
+mutate(qscore = -log(p.adjust, base = 10))
+filtered_up_data_B_endo <- subset(res_df_BMDC_B, Description %in%endo) %>%
+mutate(qscore = -log(p.adjust, base = 10))
+
+#Plot
+endoA <- ggplot(
+  filtered_up_data_A_endo,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          # preferred over geom_bar(stat="identity")
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red", limits = c(0, 200), breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2))+
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (A vs C)"
+  )
+
+endoB <- ggplot(
+  filtered_up_data_B_endo,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          # preferred over geom_bar(stat="identity")
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red", limits = c(0, 200), breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (B vs C)"
+  )
+print(endoA)
+print(endoB)
+```
+
+```{r}
+trans <- c(
+  "GOMF_ACTIVE_TRANSMEMBRANE_TRANSPORTER_ACTIVITY",
+  "GOMF_PRIMARY_ACTIVE_TRANSMEMBRANE_TRANSPORTER_ACTIVITY",
+  "GOMF_ACTIVE_TRANSMEMBRANE_TRANSPORTER_ACTIVITY",
+  "GOBP_INTRACELLULAR_TRANSPORT",
+  "GOBP_REGULATION_OF_VESICLE_MEDIATED_TRANSPORT",
+  "GOCC_GOLGI_MEMBRANE",
+  "GOCC_GOLGI_MEMBRANE"
+)
+
+filtered_up_data_A_trans <- subset(res_df_BMDC_A, Description %in%trans) %>%
+mutate(qscore = -log(p.adjust, base = 10))
+filtered_up_data_B_trans <- subset(res_df_BMDC_B, Description %in%trans) %>%
+mutate(qscore = -log(p.adjust, base = 10))
+
+transA <- ggplot(
+  filtered_up_data_A_trans,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          # preferred over geom_bar(stat="identity")
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red", limits = c(0, 200), breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2))+
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (A vs C)"
+  )
+
+transB <- ggplot(
+  filtered_up_data_B_trans,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          # preferred over geom_bar(stat="identity")
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red", limits = c(0, 200), breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (B vs C)"
+  )
+print(transA)
+print(transB)
+```
+
+#### GSEA plot
+
+##### A vs C
+
+```{r}
+# Example: ranked genes from differential expression
+# gene_list: named vector (names = gene symbols, values = ranking score)
+gene_list_AC <- deg_A_vs_C_BMDC$log2FoldChange
+names(gene_list_AC) <- deg_A_vs_C_BMDC$...1
+# Sort (IMPORTANT)
+gene_list_AC <- sort(gene_list_AC, decreasing = TRUE)
+```
+
+```{r}
+#KEGG pathways
+#Change gene symbol to ENTREZID
+gene_df_AC <- bitr(
+  names(gene_list_AC),
+  fromType = "SYMBOL",
+  toType = "ENTREZID",
+  OrgDb = org.Mm.eg.db
+)
+gene_list2_AC <- gene_list_AC[gene_df_AC$SYMBOL]
+names(gene_list2_AC) <- gene_df_AC$ENTREZID
+
+gene_list2_AC <- sort(gene_list2_AC, decreasing = TRUE)
+#GSEA
+gsea_kegg_AC <- gseKEGG(
+  geneList = gene_list2_AC,
+  organism = "mmu",
+  pvalueCutoff = 0.05
+)
+gsea_kegg_AC@result$Description <- str_remove(
+  gsea_kegg_AC@result$Description,
+  " - Mus musculus \\(house mouse\\)"
+)
+#Plot
+p1_kegg_AC <- gseaplot2(
+  gsea_kegg_AC,
+  geneSetID = c(1,2,3),
+  pvalue_table = TRUE
+)
+p2_kegg_AC <- ridgeplot(gsea_kegg_AC)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+
+p3_kegg_AC <- dotplot(gsea_kegg_AC, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+p1_kegg_AC
+p2_kegg_AC
+p3_kegg_AC
+#Specific pathway
+spec_kegg_AC <-(gsea_kegg_AC@result[, c("ID", "Description")])
+kegg_flt_AC <- gsea_kegg_AC@result |>
+  dplyr::filter(grepl("TNF|Interferon|Antigen|RIG|NOD|Toll", Description))
+plots <- lapply(kegg_flt_AC$ID, function(id) {
+  gseaplot2(
+    gsea_kegg_AC,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_kegg_AC@result$Description[
+      gsea_kegg_AC@result$ID == id
+    ]
+  )
+})
+for (id in kegg_flt_AC$ID) {
+  p <- plots[[which(kegg_flt_AC$ID == id)]]
+  print(p)
+  
+ fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/KEGG/GSEA_KEGG_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300
+  )
+}
+```
+
+```{r}
+#GO:BP pathways
+gsea_go_AC <- gseGO(
+  geneList = gene_list_AC,
+  OrgDb = org.Mm.eg.db,
+  ont = "BP",
+  keyType = "SYMBOL",
+  pvalueCutoff = 0.05,
+  by = "fgsea"
+)
+#Plot
+p1_go_AC <- gseaplot2(
+  gsea_go_AC,
+  geneSetID = c("GO:0043331","GO:0051607","GO:0035456"),
+  pvalue_table = TRUE
+)
+p2_go_AC <- ridgeplot(gsea_go_AC)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+
+p3_go_AC <-dotplot(gsea_go_AC, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+p1_go_AC
+p2_go_AC
+p3_go_AC
+#Specific pathway
+# Extract relevant columns
+spec_go_AC <- gsea_go_AC@result[, c("ID", "Description")]
+
+# Filter GO terms
+go_flt_AC <- spec_go_AC |>
+  dplyr::filter(grepl("interferon|antigen|immune", Description, ignore.case = TRUE))
+
+# Generate plots
+plots_go <- lapply(go_flt_AC$ID, function(id_go) {
+  gseaplot2(
+    gsea_go_AC,
+    geneSetID = id_go,
+    pvalue_table = TRUE,
+    title = spec_go_AC$Description[spec_go_AC$ID == id_go]
+  )
+})
+
+# Save plots
+for (i in seq_along(go_flt_AC$Description)) {
+  
+  id_go <- go_flt_AC$Description[i]
+  p_go <- plots_go[[i]]
+  
+  print(p_go)
+  
+  fname <- paste0(
+    "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/",
+    "RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/",
+    "Targeted/GOBP/GSEA_GO_", id_go, ".png"
+  )
+  
+  ggsave(
+    filename = fname,
+    plot = p_go,
+    width = 10,
+    height = 5,
+    dpi = 300
+  )
+}
+
+
+```
+
+```{r}
+#MSigDB
+msig_mmu_AC <- msigdbr(
+  species = "Mus musculus",
+  category = "H"  # Hallmark
+)
+
+gsea_msig_AC <- GSEA(
+  gene_list_AC,
+  TERM2GENE = msig_mmu_AC[, c("gs_name", "gene_symbol")]
+)
+gsea_msig_AC@result$Description <- str_remove(
+  gsea_msig_AC@result$Description,
+  "HALLMARK_"
+)
+#Plot
+p1_msig_AC <- gseaplot2(
+  gsea_msig_AC,
+  geneSetID = c(1,2,3),
+  ES_geom = "line",  # cleaner than default
+  pvalue_table = TRUE
+)
+p2_msig_AC <- ridgeplot(gsea_msig_AC)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+
+p3_msig_AC <- dotplot(gsea_msig_AC, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+p1_msig_AC
+p2_msig_AC
+p3_msig_AC
+#Specific pathway
+spec_msig_AC <-(gsea_msig_AC@result[, c("ID", "Description")])
+msig_flt_AC <- gsea_msig_AC@result |>
+  dplyr::filter(grepl("RESPONSE", Description))
+plots <- lapply(msig_flt_AC$ID, function(id) {
+  gseaplot2(
+    gsea_msig_AC,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_msig_AC@result$Description[
+      gsea_msig_AC@result$ID == id
+    ]
+  )
+})
+for (id in msig_flt_AC$ID) {
+  p <- plots[[which(msig_flt_AC$ID == id)]]
+  print(p)
+  
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/MsigDB/GSEA_Msig_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300
+  )
+}
+```
+
+##### B vs C
+
+```{r}
+# Example: ranked genes from differential expression
+# gene_list: named vector (names = gene symbols, values = ranking score)
+gene_list_BC <- deg_B_vs_C_BMDC$log2FoldChange
+names(gene_list_BC) <- deg_B_vs_C_BMDC$...1
+# Sort (IMPORTANT)
+gene_list_BC <- sort(gene_list_BC, decreasing = TRUE)
+```
+
+```{r}
+#KEGG pathways
+#Change gene symbol to ENTREZID
+gene_df_BC <- bitr(
+  names(gene_list_BC),
+  fromType = "SYMBOL",
+  toType = "ENTREZID",
+  OrgDb = org.Mm.eg.db
+)
+gene_list2_BC <- gene_list_BC[gene_df_BC$SYMBOL]
+names(gene_list2_BC) <- gene_df_BC$ENTREZID
+
+gene_list2_BC <- sort(gene_list2_BC, decreasing = TRUE)
+#GSEA
+gsea_kegg_BC <- gseKEGG(
+  geneList = gene_list2_BC,
+  organism = "mmu",
+  pvalueCutoff = 0.05
+)
+gsea_kegg_BC@result$Description <- str_remove(
+  gsea_kegg_BC@result$Description,
+  " - Mus musculus \\(house mouse\\)"
+)
+#Plot
+p1_kegg_BC <- gseaplot2(
+  gsea_kegg_BC,
+  geneSetID = c(1,2,3),
+  pvalue_table = TRUE
+)
+p2_kegg_BC <- ridgeplot(gsea_kegg_BC)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+
+p3_kegg_BC <- dotplot(gsea_kegg_BC, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+p1_kegg_BC
+p2_kegg_BC
+p3_kegg_BC
+#Specific pathway
+spec_kegg_BC <-(gsea_kegg_BC@result[, c("ID", "Description")])
+kegg_flt_BC <- gsea_kegg_BC@result |>
+  dplyr::filter(grepl("TNF|Interferon|Antigen|RIG|NOD|Toll", Description))
+plots <- lapply(kegg_flt_BC$ID, function(id) {
+  gseaplot2(
+    gsea_kegg_BC,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_kegg_BC@result$Description[
+      gsea_kegg_BC@result$ID == id
+    ]
+  )
+})
+for (id in kegg_flt_BC$ID) {
+  p <- plots[[which(kegg_flt_BC$ID == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/KEGG/GSEA_KEGG_B_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300
+  )
+}
+```
+
+```{r}
+#GO:BP pathways
+gsea_go_BC <- gseGO(
+  geneList = gene_list_BC,
+  OrgDb = org.Mm.eg.db,
+  ont = "BP",
+  keyType = "SYMBOL",
+  pvalueCutoff = 0.05,
+  by = "fgsea"
+)
+#Plot
+p1_go_BC <- gseaplot2(
+  gsea_go_BC,
+  geneSetID = c("GO:0043331","GO:0051607","GO:0035456"),
+  pvalue_table = TRUE
+)
+p2_go_BC <- ridgeplot(gsea_go_BC)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+
+p3_go_BC <-dotplot(gsea_go_BC, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+p1_go_BC
+p2_go_BC
+p3_go_BC
+#Specific pathway
+spec_go_BC <-(gsea_go_BC@result[, c("ID", "Description")])
+go_flt_BC <- gsea_go_BC@result |>
+  dplyr::filter(grepl("interferon|antigen|RIG-1|immune|immunity", Description))
+plots <- lapply(go_flt_BC$ID, function(id) {
+  gseaplot2(
+    gsea_go_BC,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_go_BC@result$Description[
+      gsea_go_BC@result$ID == id
+    ]
+  )
+})
+for (id in go_flt_BC$Description) {
+  p <- plots[[which(go_flt_BC$Description == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/GOBP/GSEA_GO_B_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300
+  )
+}
+```
+
+```{r}
+#MSigDB
+msig_mmu_BC <- msigdbr(
+  species = "Mus musculus",
+  category = "H"  # Hallmark
+)
+
+gsea_msig_BC <- GSEA(
+  gene_list_BC,
+  TERM2GENE = msig_mmu_BC[, c("gs_name", "gene_symbol")]
+)
+gsea_msig_BC@result$Description <- str_remove(
+  gsea_msig_BC@result$Description,
+  "HALLMARK_"
+)
+#Plot
+p1_msig_BC <- gseaplot2(
+  gsea_msig_BC,
+  geneSetID = c(1,2,3),
+  ES_geom = "line",  # cleaner than default
+  pvalue_table = TRUE
+)
+p2_msig_BC <- ridgeplot(gsea_msig_BC)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+
+p3_msig_BC <- dotplot(gsea_msig_BC, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+p1_msig_BC
+p2_msig_BC
+p3_msig_BC
+#Specific pathway
+spec_msig_BC <-(gsea_msig_BC@result[, c("ID", "Description")])
+msig_flt_BC <- gsea_msig_BC@result |>
+  dplyr::filter(grepl("RESPONSE", Description))
+plots <- lapply(msig_flt_BC$ID, function(id) {
+  gseaplot2(
+    gsea_msig_BC,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_msig_BC@result$Description[
+      gsea_msig_BC@result$ID == id
+    ]
+  )
+})
+for (id in msig_flt_BC$ID) {
+  p <- plots[[which(msig_flt_BC$ID == id)]]
+  print(p)
+  
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC/Targeted/MSigDB/GSEA_MSig_B_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300
+  )
+}
+```
+
+#### Boxplot
+
+```{r}
+# Expression matrix (variance stabilized recommended)
+vsd_mat <- assay(vsd_BMDC)
+meta_BMDC <- colData(vsd_BMDC)%>% as.data.frame()
+gexpr_subset <- vsd_mat[rownames(vsd_mat) %in% go$gene, ]
+
+expr_long <- gexpr_subset %>%
+  as.data.frame() %>%
+  rownames_to_column("Gene") %>%
+  pivot_longer(
+    cols = -Gene,
+    names_to = "Sample",
+    values_to = "Expression"
+  )
+expr_long <- expr_long %>%
+  left_join(meta_BMDC %>% rownames_to_column("Sample"), by = "Sample")
+pathway_gene_collapsed <- go %>%
+  group_by(term) %>%
+  summarise(
+    Genes = paste0('("', paste(unique(gene), collapse = '","'), '")')
+  )
+```
+
+```{r}
+write.csv(as.data.frame(expr_long), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/expr_long.csv", row.names = TRUE)
+write.csv(as.data.frame(pathway_gene_collapsed), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/pathway_gene_collapsed.csv", row.names = TRUE)
+```
+
+```{r}
+plots_gene <- lapply(unique(expr_long$Gene), function(g) {
+  
+  df_gene <- expr_long %>% filter(Gene == g)
+  
+  ggplot(df_gene, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+
+    # Global test
+    stat_compare_means(method = "anova", label.y = max(df_gene$Expression) * 1.1) +
+    # pairwise comparisons
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif"
+    ) +
+    
+
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene) <- unique(expr_long$Gene)
+```
+
+```{r}
+Adap_immune = c("Cfh","Trem1","Spn","Ulbp1","Ccr2","Ahr","Bmx","Prkcb","Alox15","Cx3cr1","Clec4b1","Gimap5","Masp2","Ighm","Nlrp10","Tnfrsf13c","Ascl2","Igkv3-2","Clec4b2","Irf7","Rsad2","H2-Q4","H2-T24","H2-T22","Serpina3g","H2-K1","Irf1","Slamf7","Il18bp","Cd40","H2-Q6","Serpinb9","Slfn1","Lgals9","H2-Q2","Tap1","Fcgr1","Fcgr4","Ly9","Sectm1a","Stx11","H2-M2","H2-Q7","H2-T23","H2-D1","Il18","Arid5a","Il23r","Il27","Pnp","Il12rb1","B2m","Il7r","Cd86","Cd274","H2-Q10","Slfn2","Nod2","C3ar1","Klrk1","Pdcd1lg2","Cd69","Gadd45g","Tap2","Ccr7","Havcr2","Dclre1c","Slamf6","Il4i1","Vegfa","H2-Q1","Ifnb1","Txk","Il6","Jag1","C4b","Il12b","Ifna5","Ifna4","Ifna2","H2-M3","Gzmb","Rnf125","Ifna9","Ifna1","Cd46","Ifna14","Ifna6","Gata3","Igkv6-23","Il1rl1","Il33","H2-Eb2","Ifna11","Lag3","Tnfsf18","Ifna15","Il2rb","Ccl20","Il13ra2")
+
+Antigen_presenting = c("B2m","Ccr7","Clec4b2","Cst7","Fcgr1","Fcgr4","Flt3","H2-D1","H2-Eb2","H2-K1","H2-M2","H2-M3","H2-Q1","H2-Q10","H2-Q2","H2-Q4","H2-Q6","H2-Q7","H2-T22","H2-T23","H2-T24","Ighm","Nod1","Nod2","Psmb8","Psmb9","Psme1","Psme2","Tap1","Tap2","Tapbp","Tapbpl","Ulbp1")
+
+Antigen_IB = c("B2m","H2-D1","H2-K1","H2-M2","H2-M3","H2-Q1","H2-Q10","H2-Q2","H2-Q4","H2-Q6","H2-Q7","H2-T22","H2-T23","H2-T24","Tap2","Ulbp1")
+
+Antigen_II = c("H2-Aa", "H2-Ab1", "H2-Ea", "H2-Eb1", "Cd74", "Ciita", "H2-DMa", "H2-DMb1", "H2-DMb2", "H2-Oa", "H2-Ob", "Ctss ", "Ctsl", "Ctsb", "Lgmn", "Rfx5", "Rfxap", "Rfxank", "Nfya", "Nfyb", "Nfyc", "Creb1", "Ifngr1", "Ifngr2", "Jak1", "Jak2", "Stat1", "Irf1", "Irf8", "Rab5", "Rab7", "Rab9", "Lamp1", "Lamp2", "Vps33b", "Vps16", "Vps18", "Fcgr1", "Fcgr2b", "Fcgr3", "Cd36", "Msr1", "Clec7a", "Itgam", "Itgax", "Cd4", "Cd80", "Cd86", "Cd40", "Il12b")
+
+Cytokine = c("Acod1","Adam33","Adra2a","Alox5","Apod","Arid5a","B2m","Bank1","Bst2","C3ar1","Calhm6","Casp1","Casp4","Ccl5","Ccl7","Ccr2","Ccr7","Cd200","Cd209b","Cd209d","Cd274","Cd40","Cd83","Csf2","Cxcl5","Cyp1b1","Ddit3","Dhx58","Eif2ak2","Fcgr1","Ffar2","Flt3","Flt4","Fn1","Gata3","Gbp4","Gbp5","Gbp7","Gimap5","Gpr18","H2-M3","H2-Q7","Heg1","Hpse","Htr2b","Ifi207","Ifih1","Ifnb1","Igtp","Il12b","Il12rb1","Il13ra2","Il15","Il17rc","Il18","Il1rl1","Il23r","Il27","Il33","Il36a","Il6","Il7","Inava","Inhbb","Irf1","Irf7","Irgm1","Irgm2","Isg15","Klrk1","Lgals9","Lrrk2","Ltf","Lum","Ly9","Mapk13","Myb","Nlrp10","Nmi","Nod1","Nod2","Nos2","Nr4a3","Oas1a","Oas1b","Oas1c","Oas1d","Oas1g","Oas2","Oas3","Peli1","Pglyrp1","Pla2r1","Pml","Pnp","Pnp2","Postn","Ptafr","Ptgs2","Rigi","Rnf135","Rsad2","Scamp5","Scimp","Sectm1a","Serpinb7","Siglec1","Slamf6","Socs1","Spn","Stat1","Sulf1","Tlr3","Tlr9","Tmem106a","Tnfrsf13c","Trim30a","Trim56","Trim6","Txk","Ulbp1","Xaf1","Zc3hav1")
+
+Endolyso = c("Cd86","Irf1","Oas1a","Oas1b","Oas1c","Oas1d","Oas1g","Peli1","Rsad2","Scimp","Tlr3","Tlr9","Wdfy1")
+
+Imflammation = c(
+"Tnf", "Il1b", "Il6", "Il12b", "Il12a", "Il18",
+"Ifng",
+"Ccl2", "Ccl3", "Ccl4", "Ccl5",
+"Cxcl1", "Cxcl2", "Cxcl9", "Cxcl10",
+"Nos2", "Ptgs2",
+"Nlrp3",
+"Tlr2", "Tlr4",
+"Cd86", "Cd80",
+"Stat1", "Irf1", "Irf5"
+)
+Clathrin = c(
+"Cltc", "Clta", "Cltb",
+"Ap2a1", "Ap2a2", "Ap2b1", "Ap2m1", "Ap2s1",
+"Fcho1", "Fcho2", "Eps15", "Eps15l1", "Epn1", "Epn2", "Picalm", "Necap1", "Necap2",
+"Dnm1", "Dnm2", "Dnm3", "Amph", "Bin1", "Sh3gl1", "Sh3gl2", "Sh3gl3", "Snx9", "Snx18",
+"Wasl", "Cttn", "Actr2", "Actr3", "Arpc1a", "Arpc2", "Arpc3", "Arpc4", "Arpc5",
+"Hspa8", "Dnajc6", "Gak", "Synj1", "Synj2",
+"Rab5a", "Rab5b", "Rab5c", "Eea1", "Hgs", "Stam", "Stam2", "Snx1", "Snx2",
+"Dab2", "Ldlrap1", "Arrb1", "Arrb2", "Numb", "Cbl"
+)
+```
+
+```{r}
+for (g in Adap_immune) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Antigen_presenting) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Antigen_IB) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Antigen_II) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Cytokine) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Endolyso) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Clathrin) {
+  if (g %in% names(plots_gene)) {
+    print(plots_gene[[g]])
+  }
+}
+```
+
+#### Save plot BMDC
+
+```{r}
+#Save 
+plots <- list(
+  PCA_Condition_BMDC = PCAcon,
+  PCA_Sample_BMDC = PCAsam,
+  Heatmap_distance_BMDC = heatmapdis,
+  Volcano_BMDC_A_vs_C = volcanoCA,
+  Volcano_BMDC_B_vs_C = volcanoCB,
+  Top20_BMDC_A_up = top_BMDC_A_up,
+  Top20_BMDC_B_up = top_BMDC_B_up,
+  Top20_BMDC_A_down = top_BMDC_A_down,
+  Top20_BMDC_B_down = top_BMDC_B_down,
+  Immune_pathway_A = immuneA,
+  Immune_pathway_B = immuneB,
+  Endosome_pathway_A = endoA,
+  Endosome_pathway_B = endoB,
+  Transport_pathway_A = transA,
+  Transport_pathway_B = transB
+)
+GSEA_plots_BMDC <- list(
+  GSEA_KEGG_A_vs_C_BMDC = p1_kegg_AC,
+  Ridge_KEGG_A_vs_C_BMDC = p2_kegg_AC,
+  Dotplot_KEGG_A_vs_C_BMDC = p3_kegg_AC,
+  GSEA_GOBP_A_vs_C_BMDC = p1_go_AC,
+  Ridge_GOBP_A_vs_C_BMDC = p2_go_AC,
+  Dotplot_GOBP_A_vs_C_BMDC = p3_go_AC,
+  GSEA_MSig_A_vs_C_BMDC = p1_msig_AC,
+  Ridge_MSig_A_vs_C_BMDC = p2_msig_AC,
+  Dotplot_MSig_A_vs_C_BMDC = p3_msig_AC,
+  GSEA_KEGG_B_vs_C_BMDC = p1_kegg_BC,
+  Ridge_KEGG_B_vs_C_BMDC = p2_kegg_BC,
+  Dotplot_KEGG_B_vs_C_BMDC = p3_kegg_BC,
+  GSEA_GOBP_B_vs_C_BMDC = p1_go_BC,
+  Ridge_GOBP_B_vs_C_BMDC = p2_go_BC,
+  Dotplot_GOBP_B_vs_C_BMDC = p3_go_BC,
+  GSEA_MSig_B_vs_C_BMDC = p1_msig_BC,
+  Ridge_MSig_B_vs_C_BMDC = p2_msig_BC,
+  Dotplot_MSig_B_vs_C_BMDC = p3_msig_BC
+)
+output_dir1 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Antigen_presenting_plots"
+output_dir2 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Adap_immune_plots"
+output_dir3 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Antigen_IB_plots"
+output_dir4 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Endolyso_plots"
+output_dir5 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Cytokine_plots"
+output_dir6 <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC/Antigen_II_plots"
+dir.create(output_dir1, showWarnings = FALSE)
+dir.create(output_dir2, showWarnings = FALSE)
+dir.create(output_dir3, showWarnings = FALSE)
+dir.create(output_dir4, showWarnings = FALSE)
+dir.create(output_dir5, showWarnings = FALSE)
+dir.create(output_dir6, showWarnings = FALSE)
+```
+
+```{r}
+for (name in names(plots)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDC",
+    plot = plots[[name]],
+    width = 6,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+for (name in names(GSEA_plots_BMDC)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC",
+    plot = GSEA_plots_BMDC[[name]],
+    width = 10,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+for (g in Antigen_presenting) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir1, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Adap_immune) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir2, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Antigen_IB) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir3, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Endolyso) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir4, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Cytokine) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir4, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Antigen_II) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir6, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+
+for (g in plots) {
+  if (g %in% names(plots_gene)) {
+    ggsave(
+      filename = paste0(output_dir6, "/", g, ".png"),
+      plot = plots_gene[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+```
+
+## II. BMDM
+
+### 1. DESeq2 result
+
+```{r}
+# Filter lowly expressed genes
+# Keep genes with at least 10 total counts across all samples (simple rule)
+count_matrix_BMDM <- rowSums(Exon_count_matrix_BMDM) >= 20
+counts_filt_BMDM <- Exon_count_matrix_BMDM[count_matrix_BMDM, ]
+cat("Kept", sum(count_matrix_BMDM), "genes out of", nrow(count_matrix_BMDM), "\n")
+
+# Make sure condition is a factor with a baseline level
+metadata_BMDM$condition <- factor(metadata_BMDM$condition)
+# Optional: set reference level explicitly
+metadata_BMDM$condition <- relevel(metadata_BMDM$condition, ref = "Control")
+design_formula_BMDM <- ~ condition 
+dds_BMDM <- DESeqDataSetFromMatrix(countData = counts_filt_BMDM,
+                              colData = metadata_BMDM,
+                              design = design_formula_BMDM)
+dds_BMDM <- dds_BMDM[rowSums(counts(dds_BMDM)) >= 10, ]
+dds_BMDM <- DESeq(dds_BMDM)
+res_A_vs_C_BMDM <- results(dds_BMDM, contrast = c("condition", "LNPs", "Control"))
+res_B_vs_C_BMDM <- results(dds_BMDM, contrast = c("condition", "MLNP2", "Control"))
+res_A_vs_C_BMDM <- lfcShrink(dds_BMDM, coef = "condition_LNPs_vs_Control", type = "apeglm")
+res_B_vs_C_BMDM <- lfcShrink(dds_BMDM, coef = "condition_MLNP2_vs_Control", type = "apeglm")
+res_A_vs_C_BMDM <- res_A_vs_C_BMDM[order(res_A_vs_C_BMDM$padj), ]
+res_B_vs_C_BMDM <- res_B_vs_C_BMDM[order(res_B_vs_C_BMDM$padj), ]
+summary(res_A_vs_C_BMDM)
+summary(res_B_vs_C_BMDM)
+deg_A_vs_C_BMDM <- subset(as.data.frame(res_A_vs_C_BMDM), padj < 0.05 & abs(log2FoldChange) >= 1)
+deg_B_vs_C_BMDM <- subset(as.data.frame(res_B_vs_C_BMDM), padj < 0.05 & abs(log2FoldChange) >= 1)
+```
+
+```{r}
+write.csv(as.data.frame(res_A_vs_C_BMDM), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM.csv", row.names = TRUE)
+write.csv(as.data.frame(res_B_vs_C_BMDM), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDM.csv", row.names = TRUE)
+write.csv(deg_A_vs_C_BMDM, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_A_vs_C_BMDM_filtered.csv", row.names = TRUE)
+write.csv(deg_B_vs_C_BMDM, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/DESeq2_B_vs_C_BMDM_filtered.csv", row.names = TRUE)
+```
+
+### 2. Visualization DEG
+
+```{r}
+# Transform for visualization (variance stabilizing transform)
+vsd_BMDM <- vst(dds_BMDM, blind = FALSE)
+
+# PCA
+PCAconM <- plotPCA(vsd_BMDM, intgroup = "condition")
+PCAsamM <- plotPCA(vsd_BMDM, intgroup = "sample")
+
+# Sample distance heatmap
+sampleDists_BMDM <- dist(t(assay(vsd_BMDM)))
+sampleDistMatrix_BMDM <- as.matrix(sampleDists_BMDM)
+heatmapdisM <- pheatmap(sampleDistMatrix_BMDM, clustering_distance_rows = sampleDists_BMDM,
+         clustering_distance_cols = sampleDists_BMDM, main = "Sample distances")
+
+# MA plot & Volcano
+plotMA(res_A_vs_C_BMDM, ylim = c(-4, 4))
+plotMA(res_B_vs_C_BMDM, ylim = c(-4, 4))
+
+volcanoMA <- EnhancedVolcano(res_A_vs_C_BMDM,
+  lab = rownames(res_A_vs_C_BMDM),
+  x = 'log2FoldChange',
+  y = 'padj',
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  title = 'Treatment A vs Control (BMDM)',
+  ylim = c(0,400)
+)
+volcanoMB <- EnhancedVolcano(res_B_vs_C_BMDM,
+  lab = rownames(res_B_vs_C_BMDM),
+  x = 'log2FoldChange',
+  y = 'padj',
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  title = 'Treatment B vs Control (BMDM)',
+  ylim = c(0,400)
+)
+volcanoMA
+volcanoMB
+```
+
+```{r}
+# Heatmap
+
+inflammatory_genes_BMDM <- c(
+  # Pro-inflammatory cytokines
+  "TNF",
+  "IL1B",
+  "IL6",
+  "IL12B",
+
+  # Chemokines (macrophage-dominant)
+  "CCL2",
+  "CCL3",
+  "CCL4",
+  "CXCL1",
+  "CXCL2",
+  "CXCL10",
+
+  # NF-κB pathway
+  "NFKB1",
+  "RELA",
+  "IKBKB",
+  "TRAF6",
+
+  # Pattern recognition & signaling
+  "TLR2",
+  "TLR4",
+  "MYD88",
+
+  # Inflammasome
+  "NLRP3",
+  "CASP1",
+
+  # Macrophage effector functions
+  "NOS2",     # inducible nitric oxide synthase
+  "PTGS2"    # COX-2
+)
+
+
+bmdm_activation_cytokines <- c(
+  "TNF",    # master inflammatory cytokine
+  "IL1B",   # inflammasome-dependent cytokine
+  "IL6",    # acute-phase response
+  "IL12B"   # IL-12p40, Th1 polarization
+)
+
+
+inflammatory_BMDM <- intersect(inflammatory_genes_BMDM, rownames(vsd_BMDM))
+mat_BMDM_inflam <- assay(vsd_BMDM)[inflammatory_BMDM, ]
+mat_BMDM_inflam <- t(scale(t(mat_BMDM_inflam)))  # z-score per gene
+anno_BMDM_inflam <- data.frame(condition = metadata_BMDM$condition)
+rownames(anno_BMDM_inflam) <- metadata_BMDM$sample
+pheatmap(mat_BMDM_inflam, annotation_col = anno_BMDM_inflam, show_rownames = TRUE, main = "Top 50 DEGs")
+
+activation_BMDM <- intersect(bmdm_activation_cytokines, rownames(vsd_BMDC))
+mat_BMDM_acti <- assay(vsd_BMDC)[activation_BMDM, ]
+mat_BMDM_acti <- t(scale(t(mat_BMDM_acti)))  # z-score per gene
+anno_BMDM_acti <- data.frame(condition = metadata_BMDM$condition)
+rownames(anno_BMDM_acti) <- metadata_BMDM$sample
+anno_colors <- list(
+  condition = c(
+    control     = "#1f78b4",
+    TreatmentA  = "#e31a1c",
+    TreatmentB  = "#33a02c"
+  )
+)
+pheatmap(mat_BMDM_acti, annotation_col = anno_BMDM_acti, annotation_colors = anno_colors, show_rownames = TRUE, main = "Top 50 DEGs")
+```
+
+### 3. Visualization pathway
+
+#### A vs C
+
+```{r}
+# Subset to the genes that are present in dataset
+genes_in_data_A_BMDM <- row.names(deg_A_vs_C_BMDM)
+go<- go[go$gene %in% genes_in_data_A_BMDM,] 
+
+# DEG result
+deg_A_vs_C_BMDM <- deg_A_vs_C_BMDM %>% mutate(diffexpressed = case_when(
+  log2FoldChange > 0 & padj < 0.05 ~ 'UP',
+  log2FoldChange < 0 & padj < 0.05 ~ 'DOWN',
+  padj > 0.05 ~ 'NO'))
+
+deg_A_vs_C_BMDM <- deg_A_vs_C_BMDM[deg_A_vs_C_BMDM$diffexpressed != 'NO', ]
+
+deg_A_vs_C_BMDM$diffexpressed <- gsub('DOWN', "Downregulated",
+                               gsub('UP', "Upregulated", deg_A_vs_C_BMDM$diffexpressed))
+
+unique(deg_A_vs_C_BMDM$diffexpressed)
+
+deg_results_list_BMDM_A <- split(deg_A_vs_C_BMDM, deg_A_vs_C_BMDM$diffexpressed)
+
+# Run clusterProfiler on each sub-dataframe
+result_BMDM_A <- lapply(names(deg_results_list_BMDM_A),
+                 function(x) enricher(gene = rownames(deg_results_list_BMDM_A[[x]]),
+                                      TERM2GENE = go))
+
+names(result_BMDM_A) <- names(deg_results_list_BMDM_A)
+
+# Convert the list of enrichResults for each sample_pattern to a dataframe with the pathways
+res_df_BMDM_A <- lapply(names(result_BMDM_A),
+                       function(x) rbind(result_BMDM_A[[x]]@result))
+
+names(res_df_BMDM_A) <- names(result_BMDM_A)
+
+res_df_BMDM_A <- do.call(rbind, res_df_BMDM_A)
+
+head(res_df_BMDM_A)
+
+res_df_BMDM_A <- res_df_BMDM_A %>% mutate(
+  minuslog10padj = -log10(p.adjust),
+  pathway_name = gsub('\\.GOBP.*$|\\.KEGG.*$|\\.REACTOME.*$', '', rownames(res_df_BMDM_A))
+)
+```
+
+#### B vs C
+
+```{r}
+# Subset to the genes that are present in dataset
+genes_in_data_B_BMDM <- row.names(deg_B_vs_C_BMDM)
+go <- go[go$gene %in% genes_in_data_B_BMDM,] 
+
+# DEG result
+deg_B_vs_C_BMDM <- deg_B_vs_C_BMDM %>% mutate(diffexpressed = case_when(
+  log2FoldChange > 0 & padj < 0.05 ~ 'UP',
+  log2FoldChange < 0 & padj < 0.05 ~ 'DOWN',
+  padj > 0.05 ~ 'NO'))
+
+deg_B_vs_C_BMDM <- deg_B_vs_C_BMDM[deg_B_vs_C_BMDM$diffexpressed != 'NO', ]
+
+deg_B_vs_C_BMDM$diffexpressed <- gsub('DOWN', "Downregulated",
+                               gsub('UP', "Upregulated", deg_B_vs_C_BMDM$diffexpressed))
+
+unique(deg_B_vs_C_BMDM$diffexpressed)
+
+deg_results_list_BMDM_B <- split(deg_B_vs_C_BMDM, deg_B_vs_C_BMDM$diffexpressed)
+
+# Run clusterProfiler on each sub-dataframe
+result_BMDM_B <- lapply(names(deg_results_list_BMDM_B),
+                 function(x) enricher(gene = rownames(deg_results_list_BMDM_B[[x]]),
+                                      TERM2GENE = go))
+
+names(result_BMDM_B) <- names(deg_results_list_BMDM_B)
+
+# Convert the list of enrichResults for each sample_pattern to a dataframe with the pathways
+res_df_BMDM_B <- lapply(names(result_BMDM_B),
+                       function(x) rbind(result_BMDM_B[[x]]@result))
+
+names(res_df_BMDM_B) <- names(result_BMDM_B)
+
+res_df_BMDM_B <- do.call(rbind, res_df_BMDM_B)
+
+head(res_df_BMDM_B)
+
+res_df_BMDM_B <- res_df_BMDM_B %>% mutate(minuslog10padj = -log10(p.adjust),
+  pathway_name = gsub('\\.GOBP.*$|\\.KEGG.*$|\\.REACTOME.*$', '', rownames(res_df_BMDM_B))
+)
+
+
+```
+
+#### Top 20 Upregulated
+
+```{r}
+viral_MA <- res_df_BMDM_A %>%
+  filter(Description %in% viral_response, pathway_name == "Upregulated") %>%
+  mutate(
+    qscore = -log10(p.adjust),
+    Comparison = "MLNP2"
+  )
+
+viral_MB <- res_df_BMDM_B %>%
+  filter(Description %in% viral_response, pathway_name == "Upregulated") %>%
+  mutate(
+    qscore = -log10(p.adjust),
+    Comparison = "LNPs"
+  )
+
+viral_df_M <- bind_rows(
+  viral_MB,
+  viral_MA
+)
+path_order <- viral_df_M %>%
+  group_by(Description) %>%
+  summarise(max_qscore = max(qscore)) %>%
+  arrange(max_qscore) %>%
+  pull(Description)
+
+viral_df_M$Description <- factor(
+  viral_df_M$Description,
+  levels = path_order
+)
+viral.BMDM.plot <- ggplot(
+  viral_df,
+  aes(
+    x = qscore,
+    y = Description,
+    size = Count,
+    color = p.adjust
+  )
+) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Comparison, ncol = 2) +
+  scale_size_continuous(range = c(3,15)) +
+  scale_color_gradient(
+    low = "orange",
+    high = "blue"
+  ) +
+  theme_bw()+
+  labs(
+    x = "-log10(FDR q-value)",
+    y = NULL,
+    size = "Gene count",
+    color = "Adjusted p value",
+    title = "Upregulated Pathways (BMDM)"
+  )
+viral.BMDM.plot
+```
+
+```{r}
+top_BMDM_A_up <- ggplot(top20_BMDM_A,
+       aes(x = -log10(p.adjust),
+           y = reorder(Description, GeneRatio),
+           size = Count,
+           color = p.adjust)) +
+  geom_point() +
+  scale_color_continuous(low = "red", high = "blue",
+                         trans = "reverse") +
+  xlim(0,20)+
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)) +
+  labs(
+    title = "Upregulated Pathway Enrichment (A vs C)",
+    x = "-log10(Adjusted p value)",
+    y = "Pathway",
+    color = "Adj P value",
+    size = "Gene count"
+  )
+
+top_BMDM_B_up <- ggplot(top20_BMDM_B,
+       aes(x = -log10(p.adjust),
+           y = reorder(Description, GeneRatio),
+           size = Count,
+           color = p.adjust)) +
+  geom_point() +
+  scale_color_continuous(low = "red", high = "blue",
+                         trans = "reverse") +
+  xlim(0,20)+
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)) +
+  labs(
+    title = "Upregulated Pathway Enrichment (B vs C)",
+    x = "-log10(Adjusted p value)",
+    y = "Pathway",
+    color = "Adj P value",
+    size = "Gene count"
+  )
+
+top_BMDM_A_up
+top_BMDM_B_up
+```
+
+#### Top 20 Downregulated
+
+```{r}
+top20_BMDM_A_down <- res_df_BMDM_A %>%
+  filter(pathway_name == "Downregulated") %>%              # or logFC < 0
+  arrange(p.adjust) %>%
+  slice(1:20)
+
+top20_BMDM_A_down$ID <- factor(
+  top20_BMDM_A_down$ID,
+  levels = rev(top20_BMDM_A_down$ID)
+)
+
+top_BMDM_A_down <- ggplot(top20_BMDM_A_down,
+       aes(x = ID,
+           y = -log10(p.adjust),
+           size = Count,
+           color = p.adjust)) +
+  geom_point(alpha = 0.8) +
+  coord_flip() +
+  scale_color_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  scale_size(range = c(3, 10)) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_text(size = 6),
+    axis.text.x = element_text(size = 6),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    title = "Downregulated Pathway Enrichment (A vs C)",
+    x = "Pathway",
+    y = "-log10(adjusted p value)",
+    color = "Adj p value",
+    size = "Gene count"
+  )
+
+top_BMDM_A_down
+```
+
+```{r}
+top20_BMDM_B_down <- res_df_BMDM_B %>%
+  filter(pathway_name == "Downregulated") %>%              # or logFC < 0
+  arrange(p.adjust) %>%
+  slice(1:20)
+
+top20_BMDM_B_down$ID <- factor(
+  top20_BMDM_B_down$ID,
+  levels = rev(top20_BMDM_B_down$ID)
+)
+
+top_BMDM_B_down <- ggplot(top20_BMDM_B_down,
+       aes(x = ID,
+           y = -log10(p.adjust),
+           size = Count,
+           color = p.adjust)) +
+  geom_point(alpha = 0.8) +
+  coord_flip() +
+  scale_color_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  scale_size(range = c(4, 10)) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_text(size = 6),
+    axis.text.x = element_text(size = 6),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    title = "Downregulated Pathway Enrichment (B vs C)",
+    x = "Pathway",
+    y = "-log10(adjusted p value)",
+    color = "Adj p value",
+    size = "Gene count"
+  )
+
+top_BMDM_B_down
+```
+
+#### Targeted Pathway
+
+```{r}
+# Filter the dataset for the selected pathways and calculate qscore
+filtered_up_data_MA <- subset(res_df_BMDM_A, Description %in% immune_activation) %>%mutate(qscore = -log(p.adjust, base = 10)) %>% filter(pathway_name == "Upregulated")
+
+filtered_up_data_MB <- subset(res_df_BMDM_B, Description %in% immune_activation) %>%mutate(qscore = -log(p.adjust, base = 10)) %>% filter(pathway_name == "Upregulated")
+
+# Plot
+immuneMA <- ggplot(
+  filtered_up_data_MA,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red",
+                      limits = c(0, 200),
+                      breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,4)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (A vs C)"
+  )
+
+immuneMB <- ggplot(
+  filtered_up_data_MB,
+  aes(
+    x = reorder(Description, qscore),  
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red",
+                      limits = c(0, 200),
+                      breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,4)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (B vs C)"
+  )
+
+print(immuneMA)
+print(immuneMB)
+```
+
+```{r}
+# Filter the dataset for the selected pathways and calculate qscore
+filtered_up_data_MA_endo <- subset(res_df_BMDM_A, Description %in% endo) %>%
+  mutate(qscore = -log(p.adjust, base = 10))
+
+filtered_up_data_MB_endo <- subset(res_df_BMDM_B, Description %in% endo) %>%
+  mutate(qscore = -log(p.adjust, base = 10))
+
+# Plot
+endoMA <- ggplot(
+  filtered_up_data_MA_endo,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red", limits = c(0, 200), breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2))+
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (A vs C)"
+  )
+
+endoMB <- ggplot(
+  filtered_up_data_MB_endo,
+  aes(
+    x = reorder(Description, qscore),  # order by significance
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +                          
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red", limits = c(0, 200), breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (B vs C)"
+  )
+
+print(endoMA)
+print(endoMB)
+```
+
+```{r}
+filtered_up_data_MA_trans <- subset(res_df_BMDM_A, Description %in% trans) %>%
+  mutate(qscore = -log(p.adjust, base = 10))
+
+filtered_up_data_MB_trans <- subset(res_df_BMDM_B, Description %in% trans) %>%
+  mutate(qscore = -log(p.adjust, base = 10))
+
+transMA <- ggplot(
+  filtered_up_data_MA_trans,
+  aes(
+    x = reorder(Description, qscore),
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red",
+                      limits = c(0, 200),
+                      breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2))+
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (A vs C)"
+  )
+
+transMB <- ggplot(
+  filtered_up_data_MB_trans,
+  aes(
+    x = reorder(Description, qscore),
+    y = qscore,
+    fill = Count
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_gradient(low = "blue", high = "red",
+                      limits = c(0, 200),
+                      breaks = c(0, 50, 100, 150, 200)) +
+  scale_y_continuous(limits = c(0,2)) +
+  theme_minimal(base_size = 10) +
+  theme(
+    axis.text.y = element_text(size = 5),
+    axis.text.x = element_text(size = 5),
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  ) +
+  labs(
+    x = NULL,
+    y = "-log10(FDR q-value)",
+    fill = "Gene count",
+    title = "Upregulated Pathways (B vs C)"
+  )
+
+print(transMA)
+print(transMB)
+```
+
+#### GSEA plot
+
+##### A vs C
+
+```{r}
+# Example: ranked genes from differential expression
+# gene_list: named vector (names = gene symbols, values = ranking score)
+gene_list_AM <- deg_A_vs_C_BMDM$log2FoldChange
+names(gene_list_AM) <- deg_A_vs_C_BMDM$...1
+# Sort (IMPORTANT)
+gene_list_AM <- sort(gene_list_AM, decreasing = TRUE)
+```
+
+```{r}
+#KEGG pathways
+#Change gene symbol to ENTREZID
+gene_df_AM <- bitr(
+  names(gene_list_AM),
+  fromType = "SYMBOL",
+  toType = "ENTREZID",
+  OrgDb = org.Mm.eg.db
+)
+gene_list2_AM <- gene_list_AM[gene_df_AM$SYMBOL]
+names(gene_list2_AM) <- gene_df_AM$ENTREZID
+
+gene_list2_AM <- sort(gene_list2_AM, decreasing = TRUE)
+#GSEA
+gsea_kegg_AM <- gseKEGG(
+  geneList = gene_list2_AM,
+  organism = "mmu",
+  pvalueCutoff = 0.05
+)
+gsea_kegg_AM@result$Description <- str_remove(
+  gsea_kegg_AM@result$Description,
+  " - Mus musculus \\(house mouse\\)"
+)
+#Plot
+p1_kegg_AM <- gseaplot2(
+  gsea_kegg_AM,
+  geneSetID = c(1,2,3),
+  pvalue_table = TRUE
+)
+p2_kegg_AM <- ridgeplot(gsea_kegg_AM)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+
+p3_kegg_AM <- dotplot(gsea_kegg_AM, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+p1_kegg_AM
+p2_kegg_AM
+p3_kegg_AM
+#Specific pathway
+spec_kegg_AM <-(gsea_kegg_AM@result[, c("ID", "Description")])
+kegg_flt_AM <- gsea_kegg_AM@result |>
+  dplyr::filter(grepl("TNF|Interferon|Antigen|RIG|NOD|Toll", Description))
+plots <- lapply(kegg_flt_AM$ID, function(id) {
+  gseaplot2(
+    gsea_kegg_AM,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_kegg_AM@result$Description[
+      gsea_kegg_AM@result$ID == id
+    ]
+  )
+})
+for (id in kegg_flt_AM$ID) {
+  p <- plots[[which(kegg_flt_AM$ID == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/KEGG/GSEA_KEGG_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300)
+}
+```
+
+```{r}
+#GO:BP pathways
+gsea_go_AM <- gseGO(
+  geneList = gene_list_AM,
+  OrgDb = org.Mm.eg.db,
+  ont = "BP",
+  keyType = "SYMBOL",
+  pvalueCutoff = 0.05
+)
+#Plot
+p1_go_AM <- gseaplot2(
+  gsea_go_AM,
+  geneSetID = c("GO:0043331","GO:0051607","GO:0035456"),
+  pvalue_table = TRUE
+)
+p2_go_AM <- ridgeplot(gsea_go_AM)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+
+p3_go_AM <-dotplot(gsea_go_AM, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+p1_go_AM
+p2_go_AM
+p3_go_AM
+#Specific pathway
+spec_go_AM <-(gsea_go_AM@result[, c("ID", "Description")])
+go_flt_AM <- gsea_go_AM@result |>
+  dplyr::filter(grepl("interferon|antigen|RIG-1|immune|immunity|inflammatory", Description))
+plots <- lapply(go_flt_AM$ID, function(id) {
+  gseaplot2(
+    gsea_go_AM,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_go_AM@result$Description[
+      gsea_go_AM@result$ID == id
+    ]
+  )
+})
+for (id in go_flt_AM$Description) {
+  p <- plots[[which(go_flt_AM$Description == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/GOBP/GSEA_GO_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300)
+}
+```
+
+```{r}
+#MSigDB
+msig_mmu_AM <- msigdbr(
+  species = "Mus musculus",
+  category = "H"  # Hallmark
+)
+
+gsea_msig_AM <- GSEA(
+  gene_list_AM,
+  TERM2GENE = msig_mmu_AM[, c("gs_name", "gene_symbol")]
+)
+gsea_msig_AM@result$Description <- str_remove(
+  gsea_msig_AM@result$Description,
+  "HALLMARK_"
+)
+#Plot
+p1_msig_AM <- gseaplot2(
+  gsea_msig_AM,
+  geneSetID = c(1,2,3),
+  ES_geom = "line",  # cleaner than default
+  pvalue_table = TRUE
+)
+p2_msig_AM <- ridgeplot(gsea_msig_AM)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+
+p3_msig_AM <- dotplot(gsea_msig_AM, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+p1_msig_AM
+p2_msig_AM
+p3_msig_AM
+#Specific pathway
+spec_msig_AM <-(gsea_msig_AM@result[, c("ID", "Description")])
+msig_flt_AM <- gsea_msig_AM@result |>
+  dplyr::filter(grepl("RESPONSE", Description))
+plots <- lapply(msig_flt_AM$ID, function(id) {
+  gseaplot2(
+    gsea_msig_AM,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_msig_AM@result$Description[
+      gsea_msig_AM@result$ID == id
+    ]
+  )
+})
+for (id in msig_flt_AM$ID) {
+  p <- plots[[which(msig_flt_AM$ID == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/MSigDB/GSEA_Msig_", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300)
+}
+```
+
+##### B vs C
+
+```{r}
+# Example: ranked genes from differential expression
+# gene_list: named vector (names = gene symbols, values = ranking score)
+gene_list_BM <- deg_B_vs_C_BMDM$log2FoldChange
+names(gene_list_BM) <- deg_B_vs_C_BMDM$...1
+# Sort (IMPORTANT)
+gene_list_BM <- sort(gene_list_BM, decreasing = TRUE)
+```
+
+```{r}
+#KEGG pathways
+#Change gene symbol to ENTREZID
+gene_df_BM <- bitr(
+  names(gene_list_BM),
+  fromType = "SYMBOL",
+  toType = "ENTREZID",
+  OrgDb = org.Mm.eg.db
+)
+gene_list2_BM <- gene_list_BM[gene_df_BM$SYMBOL]
+names(gene_list2_BM) <- gene_df_BM$ENTREZID
+
+gene_list2_BM <- sort(gene_list2_BM, decreasing = TRUE)
+#GSEA
+gsea_kegg_BM <- gseKEGG(
+  geneList = gene_list2_BM,
+  organism = "mmu",
+  pvalueCutoff = 0.05
+)
+gsea_kegg_BM@result$Description <- str_remove(
+  gsea_kegg_BM@result$Description,
+  " - Mus musculus \\(house mouse\\)"
+)
+#Plot
+p1_kegg_BM <- gseaplot2(
+  gsea_kegg_BM,
+  geneSetID = c(1,2,3),
+  pvalue_table = TRUE
+)
+p2_kegg_BM <- ridgeplot(gsea_kegg_BM)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+
+p3_kegg_BM <- dotplot(gsea_kegg_BM, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA KEGG Pathways")
+p1_kegg_BM
+p2_kegg_BM
+p3_kegg_BM
+#Specific pathway
+spec_kegg_BM <-(gsea_kegg_BM@result[, c("ID", "Description")])
+kegg_flt_BM <- gsea_kegg_BM@result |>
+  dplyr::filter(grepl("TNF|Interferon|Antigen|RIG|NOD|Toll|inflammatory", Description))
+plots <- lapply(kegg_flt_BM$ID, function(id) {
+  gseaplot2(
+    gsea_kegg_BM,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_kegg_BM@result$Description[
+      gsea_kegg_BM@result$ID == id
+    ]
+  )
+})
+for (id in kegg_flt_BM$ID) {
+  p <- plots[[which(kegg_flt_BM$ID == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/KEGG/GSEA_KEGG_B", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300)
+}
+```
+
+```{r}
+#GO:BP pathways
+gsea_go_BM <- gseGO(
+  geneList = gene_list_BM,
+  OrgDb = org.Mm.eg.db,
+  ont = "BP",
+  keyType = "SYMBOL",
+  pvalueCutoff = 0.05
+)
+#Plot
+p1_go_BM <- gseaplot2(
+  gsea_go_BM,
+  geneSetID = c("GO:0043331","GO:0051607","GO:0035456"),
+  pvalue_table = TRUE
+)
+p2_go_BM <- ridgeplot(gsea_go_BM)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+
+p3_go_BM <-dotplot(gsea_go_BM, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA GO:BP Pathways")
+p1_go_BM
+p2_go_BM
+p3_go_BM
+#Specific pathway
+spec_go_BM <-(gsea_go_BM@result[, c("ID", "Description")])
+go_flt_BM <- gsea_go_BM@result |>
+  dplyr::filter(grepl("interferon|antigen|RIG-1|immune|immunity|inflammatory", Description))
+plots <- lapply(go_flt_BM$ID, function(id) {
+  gseaplot2(
+    gsea_go_BM,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_go_BM@result$Description[
+      gsea_go_BM@result$ID == id
+    ]
+  )
+})
+for (id in go_flt_BM$Description) {
+  p <- plots[[which(go_flt_BM$Description == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/GOBP/GSEA_GO_B_", id, ".png")
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300)
+}
+```
+
+```{r}
+#MSigDB
+msig_mmu_BM <- msigdbr(
+  species = "Mus musculus",
+  category = "H"  # Hallmark
+)
+
+gsea_msig_BM <- GSEA(
+  gene_list_BM,
+  TERM2GENE = msig_mmu_BM[, c("gs_name", "gene_symbol")]
+)
+gsea_msig_BM@result$Description <- str_remove(
+  gsea_msig_BM@result$Description,
+  "HALLMARK_"
+)
+#Plot
+p1_msig_BM <- gseaplot2(
+  gsea_msig_BM,
+  geneSetID = c(1,2,3),
+  ES_geom = "line",  # cleaner than default
+  pvalue_table = TRUE
+)
+p2_msig_BM <- ridgeplot(gsea_msig_BM)+
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+
+p3_msig_BM <- dotplot(gsea_msig_BM, showCategory = 20) +
+  scale_y_discrete(labels = function(x) str_wrap(x, width = 40)) +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 8),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  ggtitle("GSEA MSigDB Pathways")
+p1_msig_BM
+p2_msig_BM
+p3_msig_BM
+#Specific pathway
+spec_msig_BM <-(gsea_msig_BM@result[, c("ID", "Description")])
+msig_flt_BM <- gsea_msig_BM@result |>
+  dplyr::filter(grepl("RESPONSE", Description))
+plots <- lapply(msig_flt_BM$ID, function(id) {
+  gseaplot2(
+    gsea_msig_BM,
+    geneSetID = id,
+    pvalue_table = TRUE,
+    title = gsea_msig_BM@result$Description[
+      gsea_msig_BM@result$ID == id
+    ]
+  )
+})
+for (id in msig_flt_BM$ID) {
+  p <- plots[[which(msig_flt_BM$ID == id)]]
+  print(p)
+  fname <- paste0("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM/Targeted/MSigDB/GSEA_Msig_B", id, ".png")
+  
+  ggsave(
+    filename = fname,
+    plot = p,
+    width = 10,
+    height = 5,
+    dpi = 300)
+}
+```
+
+#### Boxplot
+
+```{r}
+# Expression matrix (variance stabilized recommended)
+vsd_matM <- assay(vsd_BMDM)
+meta_BMDM <- colData(vsd_BMDM)%>% as.data.frame()
+gexpr_subset_M <- vsd_matM[rownames(vsd_matM) %in% go$gene, ]
+
+expr_long_M <- gexpr_subset_M %>%
+  as.data.frame() %>%
+  rownames_to_column("Gene") %>%
+  pivot_longer(
+    cols = -Gene,
+    names_to = "Sample",
+    values_to = "Expression"
+  )
+expr_long_M <- expr_long_M %>%
+  left_join(meta_BMDM %>% rownames_to_column("Sample"), by = "Sample")
+expr_long_M <- expr_long_M %>%
+  filter(!grepl("Rik", Gene))
+```
+
+```{r}
+write.csv(as.data.frame(expr_long_M), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/expr_long_M.csv", row.names = TRUE)
+```
+
+```{r}
+#Adap_immune
+expr_subset_A <- expr_long_M %>%
+  filter(Gene %in% Adap_immune)
+plots_gene_A <- lapply(unique(expr_subset_A$Gene), function(g) {
+  
+  df_gene_A <- expr_subset_A %>% filter(Gene == g)
+  ymax <- max(df_gene_A$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_A, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_A) <- unique(expr_subset_A$Gene)
+```
+
+```{r}
+#Antigene_presenting
+expr_subset_B <- expr_long_M %>%
+  filter(Gene %in% Antigen_presenting)
+plots_gene_B <- lapply(unique(expr_subset_B$Gene), function(g) {
+  
+  df_gene_B <- expr_subset_B %>% filter(Gene == g)
+  ymax <- max(df_gene_B$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_B, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_B) <- unique(expr_subset_B$Gene)
+```
+
+```{r}
+#Antigene_IA
+expr_subset_C <- expr_long_M %>%
+  filter(Gene %in% Antigen_IB)
+plots_gene_C <- lapply(unique(expr_subset_C$Gene), function(g) {
+  
+  df_gene_C <- expr_subset_C %>% filter(Gene == g)
+  ymax <- max(df_gene_C$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_C, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_C) <- unique(expr_subset_C$Gene)
+```
+
+```{r}
+#Antigene_II
+expr_subset_D <- expr_long_M %>%
+  filter(Gene %in% Antigen_II)
+plots_gene_D <- lapply(unique(expr_subset_D$Gene), function(g) {
+  
+  df_gene_D <- expr_subset_D %>% filter(Gene == g)
+  ymax <- max(df_gene_D$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_D, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_D) <- unique(expr_subset_D$Gene)
+```
+
+```{r}
+#Cytokine
+expr_subset_E <- expr_long_M %>%
+  filter(Gene %in% Cytokine)
+plots_gene_E <- lapply(unique(expr_subset_E$Gene), function(g) {
+  
+  df_gene_E <- expr_subset_E %>% filter(Gene == g)
+  ymax <- max(df_gene_E$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_E, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_E) <- unique(expr_subset_E$Gene)
+```
+
+```{r}
+#Endolyso
+expr_subset_F <- expr_long_M %>%
+  filter(Gene %in% Endolyso)
+plots_gene_F <- lapply(unique(expr_subset_F$Gene), function(g) {
+  
+  df_gene_F <- expr_subset_F %>% filter(Gene == g)
+  ymax <- max(df_gene_F$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_F, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_F) <- unique(expr_subset_F$Gene)
+```
+
+```{r}
+#Imflammation
+expr_subset_G <- expr_long_M %>%
+  filter(Gene %in% Imflammation)
+plots_gene_G <- lapply(unique(expr_subset_G$Gene), function(g) {
+  
+  df_gene_G <- expr_subset_G %>% filter(Gene == g)
+  ymax <- max(df_gene_G$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_G, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_G) <- unique(expr_subset_G$Gene)
+```
+
+```{r}
+#Clathrin
+expr_subset_H <- expr_long_M %>%
+  filter(Gene %in% Clathrin)
+plots_gene_H <- lapply(unique(expr_subset_H$Gene), function(g) {
+  
+  df_gene_H <- expr_subset_H %>% filter(Gene == g)
+  ymax <- max(df_gene_H$Expression, na.rm = TRUE)
+  
+  ggplot(df_gene_H, aes(x = condition, y = Expression, fill = condition)) +
+    geom_boxplot(outlier.shape = NA) +
+    
+    stat_compare_means(method = "anova", label.y = ymax * 1.1) +
+    
+    stat_compare_means(
+      method = "wilcox.test",
+      comparisons = list(c("A", "C"), c("B", "C")),
+      label = "p.signif",
+      label.y = c(ymax * 1.2, ymax * 1.3)
+    ) +
+    
+    geom_jitter(width = 0.15, size = 1, alpha = 0.6) +
+    
+    theme_bw() +
+    labs(
+      title = paste("Gene:", g),
+      x = "",
+      y = "Normalized expression (VST)"
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "bold"),
+      axis.text = element_text(size = 8)
+    )
+})
+  names(plots_gene_H) <- unique(expr_subset_H$Gene)
+```
+
+```{r}
+for (g in Adap_immune) {
+  if (g %in% names(plots_gene_A)) {
+    print(plots_gene_A[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Antigen_presenting) {
+  if (g %in% names(plots_gene_B)) {
+    print(plots_gene_B[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Antigen_IB) {
+  if (g %in% names(plots_gene_C)) {
+    print(plots_gene_C[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Antigen_II) {
+  if (g %in% names(plots_gene_D)) {
+    print(plots_gene_D[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Cytokine) {
+  if (g %in% names(plots_gene_E)) {
+    print(plots_gene_E[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Endolyso) {
+  if (g %in% names(plots_gene_F)) {
+    print(plots_gene_F[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Imflammation) {
+  if (g %in% names(plots_gene_G)) {
+    print(plots_gene_G[[g]])
+  }
+}
+```
+
+```{r}
+for (g in Clathrin) {
+  if (g %in% names(plots_gene_H)) {
+    print(plots_gene_H[[g]])
+  }
+}
+```
+
+#### Save plot BMDM
+
+```{r}
+# Save
+plots <- list(
+  PCA_Condition_BMDM = PCAconM,
+  PCA_Sample_BMDM = PCAsamM,
+  Heatmap_distance_BMDM = heatmapdisM,
+  Volcano_BMDM_A_vs_C = volcanoMA,
+  Volcano_BMDM_B_vs_C = volcanoMB,
+  Top20_BMDM_A_up = top_BMDM_A_up,
+  Top20_BMDM_B_up = top_BMDM_B_up,
+  Top20_BMDM_A_down = top_BMDM_A_down,
+  Top20_BMDM_B_down = top_BMDM_B_down,
+  Immune_pathway_MA = immuneMA,
+  Immune_pathway_MB = immuneMB,
+  Endosome_pathway_MA = endoMA,
+  Endosome_pathway_MB = endoMB,
+  Transport_pathway_MA = transMA,
+  Transport_pathway_MB = transMB
+)
+GSEA_plots_BMDM <- list(
+  GSEA_KEGG_A_vs_C_BMDM = p1_kegg_AM,
+  Ridge_KEGG_A_vs_C_BMDM = p2_kegg_AM,
+  Dotplot_KEGG_A_vs_C_BMDM = p3_kegg_AM,
+  GSEA_GOBP_A_vs_C_BMDM = p1_go_AM,
+  Ridge_GOBP_A_vs_C_BMDM = p2_go_AM,
+  Dotplot_GOBP_A_vs_C_BMDM = p3_go_AM,
+  GSEA_MSig_A_vs_C_BMDM = p1_msig_AM,
+  Ridge_MSig_A_vs_C_BMDM = p2_msig_AM,
+  Dotplot_MSig_A_vs_C_BMDM = p3_msig_AM,
+  GSEA_KEGG_B_vs_C_BMDM = p1_kegg_BM,
+  Ridge_KEGG_B_vs_C_BMDM = p2_kegg_BM,
+  Dotplot_KEGG_B_vs_C_BMDM = p3_kegg_BM,
+  GSEA_GOBP_B_vs_C_BMDM = p1_go_BM,
+  Ridge_GOBP_B_vs_C_BMDM = p2_go_BM,
+  Dotplot_GOBP_B_vs_C_BMDM = p3_go_BM,
+  GSEA_MSig_B_vs_C_BMDM = p1_msig_BM,
+  Ridge_MSig_B_vs_C_BMDM = p2_msig_BM,
+  Dotplot_MSig_B_vs_C_BMDM = p3_msig_BM)
+
+output_dir1M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Antigen_presenting_plots"
+output_dir2M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Adap_immune_plots"
+output_dir3M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Antigen_IB_plots"
+output_dir4M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Endolyso_plots"
+output_dir5M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Cytokine_plots"
+output_dir6M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Antigen_II_plots"
+output_dir7M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Imflammation_plots"
+output_dir8M <- "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1/BMDM/Clathrin_plots"
+dir.create(output_dir1M, showWarnings = FALSE)
+dir.create(output_dir2M, showWarnings = FALSE)
+dir.create(output_dir3M, showWarnings = FALSE)
+dir.create(output_dir4M, showWarnings = FALSE)
+dir.create(output_dir5M, showWarnings = FALSE)
+dir.create(output_dir6M, showWarnings = FALSE)
+dir.create(output_dir7M, showWarnings = FALSE)
+dir.create(output_dir8M, showWarnings = FALSE)
+```
+
+```{r}
+for (name in names(plots)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R1",
+    plot = plots[[name]],
+    width = 6,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+for (name in names(GSEA_plots_BMDM)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDm",
+    plot = GSEA_plots_BMDM[[name]],
+    width = 10,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+for (g in Antigen_presenting) {
+  if (g %in% names(plots_gene_B)) {
+    ggsave(
+      filename = paste0(output_dir1M, "/", g, ".png"),
+      plot = plots_gene_B[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Adap_immune) {
+  if (g %in% names(plots_gene_A)) {
+    ggsave(
+      filename = paste0(output_dir2M, "/", g, ".png"),
+      plot = plots_gene_A[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Antigen_IB) {
+  if (g %in% names(plots_gene_C)) {
+    ggsave(
+      filename = paste0(output_dir3M, "/", g, ".png"),
+      plot = plots_gene_C[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Endolyso) {
+  if (g %in% names(plots_gene_F)) {
+    ggsave(
+      filename = paste0(output_dir4M, "/", g, ".png"),
+      plot = plots_gene_F[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Cytokine) {
+  if (g %in% names(plots_gene_E)) {
+    ggsave(
+      filename = paste0(output_dir4M, "/", g, ".png"),
+      plot = plots_gene_E[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Antigen_II) {
+  if (g %in% names(plots_gene_D)) {
+    ggsave(
+      filename = paste0(output_dir6M, "/", g, ".png"),
+      plot = plots_gene_D[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Imflammation) {
+  if (g %in% names(plots_gene_G)) {
+    ggsave(
+      filename = paste0(output_dir7M, "/", g, ".png"),
+      plot = plots_gene_G[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+for (g in Clathrin) {
+  if (g %in% names(plots_gene_H)) {
+    ggsave(
+      filename = paste0(output_dir8M, "/", g, ".png"),
+      plot = plots_gene_H[[g]],
+      width = 5,
+      height = 4,
+      dpi = 300
+    )
+  }
+}
+```
+
+## Paper plot
+
+```{r}
+#BMDM
+p4_go_AC <- gseaplot2(
+  gsea_go_AC,
+  geneSetID = c(
+    "GO:0002474",
+    "GO:0002250",  
+    "GO:0048002"   
+  ),
+  pvalue_table = TRUE,
+  #subplots = 1,
+  base_size = 14,
+  title = "GSEA_GO:BP MLNP2 vs Control (BMDM)"
+)
+p4_go_AC
+
+p4_go_BC <- gseaplot2(
+  gsea_go_BC,
+  geneSetID = c(
+    "GO:0002474",
+    "GO:0002250",  
+    "GO:0048002"   
+  ),
+  pvalue_table = TRUE,
+  #subplots = 1,
+  base_size = 14,
+  title = "GSEA_GO:BP LNPs vs Control (BMDM)"
+)
+p4_go_BC
+
+AC <- as.data.frame(gsea_go_AC)
+BC <- as.data.frame(gsea_go_BC)
+
+BMDM.table <- AC %>%
+  select(ID, Description, NES_MLNP2_vs_Control = NES, p_value_MLNP2_vs_Control = pvalue, FDR_MLNP2_vs_Control = p.adjust) %>%
+  left_join(
+    BC %>%
+      select(ID, NES_LNPs_vs_Control = NES, p_value_LNPs_vs_Control = pvalue, FDR_LNPs_vs_Control = p.adjust),
+    by = "ID"
+  )
+BMDM.table <- BMDM.table%>%filter(
+  str_detect(
+  str_to_lower(Description),
+"immune|interferon|antigen|mhc|adaptive|inflammatory"))
+
+#BMDC
+p4_go_AM <- gseaplot2(
+  gsea_go_AM,
+  geneSetID = c(
+    "GO:0002474",
+    "GO:0002250",  
+    "GO:0048002"   
+  ),
+  pvalue_table = FALSE,
+  subplots = 1,
+  base_size = 14,
+  title = "GSEA_GO:BP MLNP2 vs Control (BMDC)"
+)
+p4_go_AM
+
+p4_go_BM<- gseaplot2(
+  gsea_go_BM,
+  geneSetID = c(
+    "GO:0002474",
+    "GO:0002250",  
+    "GO:0048002"   
+  ),
+  pvalue_table = FALSE,
+  subplots = 1,
+  base_size = 14,
+  title = "GSEA_GO:BP LNPs vs Control (BMDC)"
+)
+p4_go_BM
+
+AM<- as.data.frame(gsea_go_AM)
+BM <- as.data.frame(gsea_go_BM)
+
+BMDC.table <- AM %>%
+  select(ID, Description, NES_MLNP2_vs_Control = NES, p_value_MLNP2_vs_Control = pvalue, FDR_MLNP2_vs_Control = p.adjust) %>%
+  left_join(
+    BM %>%
+      select(ID, NES_LNPs_vs_Control = NES, p_value_LNPs_vs_Control = pvalue, FDR_LNPs_vs_Control = p.adjust),
+    by = "ID"
+  )
+BMDC.table <- BMDC.table%>%filter(
+  str_detect(
+  str_to_lower(Description),
+"immune|interferon|antigen|mhc|adaptive|inflammatory"))
+```
+
+```{r}
+#Combine data
+filtered_up_data_A$Comparison <- "MLNP2"
+filtered_up_data_B$Comparison <- "LNPs"
+plot_df <- bind_rows(
+  filtered_up_data_B,
+  filtered_up_data_A)
+
+filtered_up_data_MA$Comparison <- "MLNP2"
+filtered_up_data_MB$Comparison <- "LNPs"
+plot_df_M <- bind_rows(
+  filtered_up_data_MB,
+  filtered_up_data_MA)
+
+#Plot
+immune.com.BMDC <- ggplot(
+  plot_df,
+  aes(
+    x = qscore,
+    y = reorder(Description, qscore),
+    size = Count,
+    color = p.adjust
+  )
+) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Comparison, ncol = 2) +
+  scale_color_gradient(
+    low = "orange",
+    high = "blue"
+  ) + 
+  scale_size_continuous(range = c(3, 15))+ # increase bubble size 
+  theme_bw()+
+  labs(
+    x = "-log10(FDR q-value)",
+    y = NULL,
+    size = "Gene count",
+    color = "Adjusted p value",
+    title = "Upregulated immune pathways (BMDC)"
+  )
+immune.com.BMDC
+
+immune.com.BMDM <- ggplot(
+  plot_df_M,
+  aes(
+    x = qscore,
+    y = reorder(Description, qscore),
+    size = Count,
+    color = p.adjust
+  )
+) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Comparison, ncol = 2) +
+  scale_size_continuous(range = c(3, 15) # increase bubble size
+) +
+  scale_color_gradient(
+    low = "orange",
+    high = "blue",
+  ) +
+  theme_bw()+
+  labs(
+    x = "-log10(FDR q-value)",
+    y = NULL,
+    size = "Gene count",
+    color = "Adjusted p value",
+    title = "Upregulated immune pathways (BMDM)"
+  )
+immune.com.BMDM
+```
+
+```{r}
+#Save
+#Table
+write.csv(
+  BMDM.table,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/BMDM_GSEA_NES_FDR.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  BMDC.table,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R1/BMDC_GSEA_NES_FDR.csv",
+  row.names = FALSE
+)
+#Plot
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM_MLNP2_vs_Control_GSEA.png",
+  p4_go_AC,
+  width = 14,
+  height = 6,
+  dpi = 300
+)
+
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDM_LNPs_vs_Control_GSEA.png",
+  p4_go_BC,
+  width = 14,
+  height = 6,
+  dpi = 300
+)
+
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC_MLNP2_vs_Control_GSEA.png",
+  p4_go_AM,
+  width = 14,
+  height = 6,
+  dpi = 300
+)
+
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/BMDC_LNPs_vs_Control_GSEA.png",
+  p4_go_BM,
+  width = 14,
+  height = 6,
+  dpi = 300
+)
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/Buble_plot_BMDC.png",
+  immune.com.BMDC,
+  width = 12,
+  height = 5,
+  dpi = 300
+)
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/Buble_plot_BMDM.png",
+  immune.com.BMDM,
+  width = 12,
+  height = 5,
+  dpi = 300
+)
+
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/Buble_plot_viral_BMDM.png",
+  viral.BMDM.plot,
+  width = 12,
+  height = 5,
+  dpi = 300
+)
+ggsave(
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R2/Buble_plot_viral_BMDC.png",
+  viral.BMDC.plot,
+  width = 12,
+  height = 5,
+  dpi = 300
+)
+```
