@@ -1,0 +1,1152 @@
+---
+title: "MLNPs vs LNPs"
+format: html
+editor: visual
+---
+
+# Libraries required
+
+```{r}
+# Load libraries
+library(DESeq2)
+library(tidyverse)
+library(EnhancedVolcano)  
+library(pheatmap)         
+library(AnnotationDbi)    
+library(readxl)
+library("apeglm")
+library(org.Mm.eg.db)
+library(org.Hs.eg.db)
+library(dplyr)
+library(shadowtext)
+library(clusterProfiler)
+library(enrichplot)
+library(msigdbr)
+library(ggplot2)
+library(ggpubr)
+library(stringr)
+library(fgsea)
+library(BiocParallel)
+library(igraph)
+library(ggraph)
+library(GO.db)
+library(GOplot)
+```
+
+# Re-load data
+
+```{r}
+Exon_count_matrix_B <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/Exon_count_matrix_BMDM.csv")
+Exon_count_matrix_A <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/Exon_count_matrix_BMDC.csv")
+metadata_B <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/metadata_BMDM.csv")
+metadata_A <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/metadata_BMDC.csv")
+deg_A <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_BMDM_filtered.csv")
+res_A <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_BMDM.csv")
+deg_B <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_BMDC_filtered.csv")
+res_B <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_BMDC.csv")
+```
+
+# Input data
+
+```{r}
+#Change Geneid to Genesymbol
+#A
+Exon_count_matrix_B <- as.data.frame(Exon_count_matrix_B)
+Exon_count_matrix_B$Geneid <- substr(Exon_count_matrix_B$Geneid, 1, 18)
+gene_ids <- Exon_count_matrix_B$Geneid
+symbols <- mapIds(org.Mm.eg.db,
+                  keys = gene_ids,
+                  keytype = "ENSEMBL",   # change to "SYMBOL" if input is symbols
+                  column = "SYMBOL",
+                  multiVals = "first")
+Exon_count_matrix_B$gene_symbol <- symbols
+
+Exon_count_matrix_B <- Exon_count_matrix_B %>%
+  filter(!is.na(gene_symbol)) %>%           # remove NA gene_id rows
+  distinct(gene_symbol, .keep_all = TRUE)   # keep first occurrence
+
+rownames(Exon_count_matrix_B) <- as.character(Exon_count_matrix_B[[ncol(Exon_count_matrix_B)]])
+Exon_count_matrix_B <- Exon_count_matrix_B[, setdiff(names(Exon_count_matrix_B), "Geneid"), drop = FALSE]
+Exon_count_matrix_B <- Exon_count_matrix_B[, setdiff(names(Exon_count_matrix_B), "gene_symbol"), drop = FALSE]
+```
+
+```{r}
+#B
+Exon_count_matrix_A <- as.data.frame(Exon_count_matrix_A)
+Exon_count_matrix_A$Geneid <- substr(Exon_count_matrix_A$Geneid, 1, 18)
+gene_ids <- Exon_count_matrix_A$Geneid
+symbols <- mapIds(org.Mm.eg.db,
+                  keys = gene_ids,
+                  keytype = "ENSEMBL",   # change to "SYMBOL" if input is symbols
+                  column = "SYMBOL",
+                  multiVals = "first")
+Exon_count_matrix_A$gene_symbol <- symbols
+
+Exon_count_matrix_A <- Exon_count_matrix_A %>%
+  filter(!is.na(gene_symbol)) %>%           # remove NA gene_id rows
+  distinct(gene_symbol, .keep_all = TRUE)   # keep first occurrence
+
+rownames(Exon_count_matrix_A) <- as.character(Exon_count_matrix_A[[ncol(Exon_count_matrix_A)]])
+Exon_count_matrix_A <- Exon_count_matrix_A[, setdiff(names(Exon_count_matrix_A), "Geneid"), drop = FALSE]
+Exon_count_matrix_A<- Exon_count_matrix_A[, setdiff(names(Exon_count_matrix_A), "gene_symbol"), drop = FALSE]
+```
+
+# BMDC
+
+## DEG result
+
+```{r}
+# Filter lowly expressed genes
+# Keep genes with at least 10 total counts across all samples (simple rule)
+count_matrix_A <- rowSums(Exon_count_matrix_A) >= 10
+counts_filt_A <- Exon_count_matrix_A[count_matrix_A, ]
+cat("Kept", sum(count_matrix_A), "genes out of", nrow(count_matrix_A), "\n")
+
+# Make sure condition is a factor with a baseline level
+metadata_A$condition <- factor(metadata_A$condition)
+# Optional: set reference level explicitly
+metadata_A$condition <- relevel(metadata_A$condition, ref = "LNPs")
+# Convert batch to factor
+metadata_A$batch <- factor(metadata_A$batch)
+
+# Check experimental design
+table(metadata_A$batch, metadata_A$condition)
+
+design_formula_A <- batch ~ condition
+
+dds_A <- DESeqDataSetFromMatrix(countData = counts_filt_A,
+                              colData = metadata_A,
+                              design = design_formula_A)
+dds_A <- dds_A[rowSums(counts(dds_A)) >= 10, ]
+dds_A <- DESeq(dds_A)
+res_A <- results(dds_A, contrast = c("condition", "LNPs", "MLNP2"))
+res_A <- lfcShrink(dds_A, coef = "condition_MLNP2_vs_LNPs", type = "apeglm")
+res_A <- res_A[order(res_A$padj), ]
+summary(res_A)
+deg_A <- subset(as.data.frame(res_A), padj < 0.05 & abs(log2FoldChange) >= 1)
+```
+
+## Visualization DEG
+
+```{r}
+# Transform for visualization (variance stabilizing transform)
+vsd_A <- vst(dds_A, blind = FALSE)
+
+# PCA
+PCAcon <- plotPCA(vsd_A, intgroup = "condition")+
+  scale_color_discrete(
+    name = "Treatment",
+    labels = c("LNPs", "MLNP2")
+  )
+PCAsam <- plotPCA(vsd_A, intgroup = "sample")
+
+
+# Sample distance heatmap
+sampleDists_A <- dist(t(assay(vsd_A)))
+sampleDistMatrix_A <- as.matrix(sampleDists_A)
+heatmapdis <- pheatmap(sampleDistMatrix_A, clustering_distance_rows = sampleDists_A,
+         clustering_distance_cols = sampleDists_A, main = "Sample distances")
+
+# MA plot & Volcano
+MAA <- plotMA(res_A, ylim = c(-4, 4))
+
+volcanoCA <- EnhancedVolcano(res_A,
+  lab = rownames(res_A),
+  x = 'log2FoldChange',
+  y = 'padj',
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  title = 'MLNP2 vs LNPs (A)',
+  ylim = c(0,400)
+)
+
+print(PCAcon)
+print(PCAsam)
+print(volcanoCA)
+```
+
+## Visualization pathways
+
+```{r}
+# Read in the .gmt file
+go <- read.gmt("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/m5.all.v2026.1.Mm.symbols.gmt")
+immune <- read.gmt("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/m7.all.v2026.1.Mm.symbols.gmt")
+```
+
+### GO
+
+```{r}
+deg_A <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_BMDC_filtered.csv")
+# Subset to the genes that are present in dataset
+genes_in_data_A <- deg_A$...1
+go <- go[go$gene %in% genes_in_data_A,] 
+#DEG result
+deg_A <- deg_A %>% mutate(diffexpressed = case_when(
+  log2FoldChange > 0 & padj < 0.05 ~ 'UP',
+  log2FoldChange < 0 & padj < 0.05 ~ 'DOWN',
+  padj > 0.05 ~ 'NO'))
+  deg_A <- deg_A[deg_A$diffexpressed != 'NO', ]
+deg_A$diffexpressed <- gsub('DOWN', "Downregulated", gsub('UP', "Upregulated", deg_A$diffexpressed))
+unique(deg_A$diffexpressed)
+deg_results_list_A <- split(deg_A, deg_A$diffexpressed)
+# Run clusterProfiler on each sub-dataframe
+result_A <- lapply(names(deg_results_list_A),
+                 function(x) enricher(gene = deg_results_list_A[[x]]$...1,
+                                      TERM2GENE = go))
+names(result_A) <- names(deg_results_list_A)
+#Convert the list of enrichResults for each sample_pattern to a dataframe with the pathways
+res_df_A <- lapply(names(result_A), function(x) rbind(result_A[[x]]@result))
+names(res_df_A) <- names(result_A)
+res_df_A <- do.call(rbind, res_df_A)
+head(res_df_A)
+res_df_A <- res_df_A %>% mutate(minuslog10padj = -log10(p.adjust),
+                            pathway_name = gsub('\\.GOBP.*$|\\.KEGG.*$|\\.REACTOME.*$|\\.GOCC.*$|\\.GOMF.*$', '', rownames(res_df_A)))
+res_df_A <- res_df_A %>%
+  mutate(
+    BgSize = sapply(strsplit(BgRatio, "/"), function(x) as.numeric(x[1])),
+    RichFactor = Count / BgSize,
+    Pathway = Description %>%
+      gsub("^GOBP_", "", .) %>%
+      gsub("_", " ", .)
+  )
+```
+
+```{r}
+# Immune activation pathway
+immune_activation <- c(
+  "GOBP_ANTIGEN_PROCESSING_AND_PRESENTATION",
+  "GOBP_ANTIGEN_RECEPTOR_MEDIATED_SIGNALING_PATHWAY",
+  "GOBP_ACTIVATION_OF_IMMUNE_RESPONSE",
+  "GOBP_MYELOID_CELL_DIFFERENTIATION",
+  "GOBP_MYELOID_CELL_ACTIVATION_INVOLVED_IN_IMMUNE_RESPONSE",
+  "GOBP_INFLAMMATORY_RESPONSE",
+  "GOBP_ADAPTIVE_IMMUNE_RESPONSE",
+  "GOBP_CYTOKINE_PRODUCTION",
+  "GOBP_MYELOID_LEUKOCYTE_ACTIVATION",
+  "GOBP_CELL_ACTIVATION"
+)
+
+filtered_data <- subset(res_df_A, Description %in% immune_activation) %>%
+  mutate(
+    BgSize = sapply(strsplit(BgRatio, "/"), function(x) as.numeric(x[1])),
+    RichFactor = Count / BgSize,
+    Pathway = Description %>%
+      gsub("^GOBP_", "", .) %>%
+      gsub("_", " ", .)
+  ) %>%
+  filter(pathway_name == "Upregulated")
+
+#Plot
+immune <- ggplot(
+  filtered_data,
+  aes(
+    x = RichFactor,
+    y = reorder(Pathway, RichFactor),
+    size = Count,
+    color = -log10(p.adjust)
+  )
+) +
+  geom_point(alpha = 0.8) +
+  scale_color_gradient(
+    low = "blue",
+    high = "orange"
+  ) +
+  scale_size_continuous(
+    range = c(4,12),
+    breaks = c(5,10,20,30)
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.y = element_text(face = "bold", size = 9)
+  ) +
+  labs(
+    x = "Rich Factor",
+    y = "GO Pathway",
+    size = "Gene Count",
+    color = "-log10(adj.p)",
+    title = "Upregulated Immune Pathways in BMDCs"
+  )
+
+print(immune)
+```
+
+```{r}
+#top10
+top10C <- c(
+  "GOBP_REGULATION_OF_IMMUNE_SYSTEM_PROCESS",
+  "GOBP_INFLAMMATORY_RESPONSE",
+  "GOBP_RESPONSE_TO_EXTERNAL_BIOTIC_STIMULUS",
+  "GOBP_DEFENSE_RESPONSE_TO_OTHER_ORGANISM",
+  "GOBP_REGULATION_OF_IMMUNE_RESPONSE",
+  "GOBP_RESPONSE_TO_BACTERIUM",
+  "GOBP_RESPONSE_TO_MOLECULE_OF_BACTERIAL_ORIGIN",
+  "GOBP_ADAPTIVE_IMMUNE_RESPONSE",
+  "GOBP_REGULATION_OF_DEFENSE_RESPONSE",
+  "GOBP_CELL_ACTIVATION"
+)
+top10_pathways <- subset(res_df_A, Description %in% top10C) %>%
+  mutate(
+    BgSize = sapply(strsplit(BgRatio, "/"), function(x) as.numeric(x[1])),
+    RichFactor = Count / BgSize,
+    Pathway = Description %>%
+      gsub("^GOBP_", "", .) %>%
+      gsub("_", " ", .)
+  ) %>%
+  filter(pathway_name == "Upregulated")%>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10)
+
+top10_pathways[, c("Pathway",
+                   "Count",
+                   "p.adjust",
+                   "RichFactor")]
+res_df_A$group <- rownames(res_df_A)
+
+top10_A <- ggplot(top10_pathways,
+       aes(x = RichFactor,
+           y = reorder(Pathway, RichFactor))) +
+  geom_point(aes(size = Count,
+                 color = -log10(p.adjust))) +
+  scale_size_continuous(
+    
+    range = c(4,12),
+    name = "Gene Count",) +
+  scale_color_gradient(
+    low = "orange",
+    high = "blue"
+  ) +
+  labs(
+    x = "Rich Factor",
+    y = "GO Pathway",
+    color = "-log10(adj.p)",
+    size = "Gene Count",
+     title = "Top 10 GO:BP Enriched Pathways in BMDCs"
+  ) +guides(size = guide_legend(order = 1),
+            color = guide_colorbar(order = 2)) +
+  theme_bw() +
+  theme(
+    axis.text.y = element_text(face = "bold", size = 11))
+top10_A
+```
+
+### KEGG
+
+```{r}
+#Change to Entrez IDs
+deg_A$ENTREZID <- mapIds(
+  org.Mm.eg.db,
+  keys = deg_A$...1,
+  keytype = "SYMBOL",
+  column = "ENTREZID",
+  multiVals = "first"
+)
+
+deg_A <- deg_A[!is.na(deg_A$ENTREZID), ]
+deg_results_list_A <- split(
+  deg_A,
+  deg_A$diffexpressed
+)
+result_A <- lapply(
+  names(deg_results_list_A),
+  function(x) enrichKEGG(
+    gene = na.omit(deg_results_list_A[[x]]$ENTREZID),
+    organism = "mmu",
+    pvalueCutoff = 0.05
+  )
+)
+names(result_A) <- names(deg_results_list_A)
+names(result_A)
+```
+
+```{r}
+kegg_df <- do.call(
+  rbind,
+  lapply(names(result_A), function(x){
+
+    df <- as.data.frame(result_A[[x]])
+
+    df$Regulation <- x
+
+    df
+  })
+)
+
+head(kegg_df)
+dim(kegg_df)
+
+# Convert GeneRatio from "5/100" to numeric
+kegg_df$GeneRatio_num <- sapply(
+  kegg_df$GeneRatio,
+  function(x) eval(parse(text = x))
+)
+
+kegg_df <- kegg_df %>%
+  mutate(
+    pathway_name = str_remove(Description,
+                              " - Mus musculus \\(house mouse\\)$")
+  )
+```
+
+```{r}
+immune_pathways <- c(
+  "Toll-like receptor signaling pathway",
+  "NOD-like receptor signaling pathway",
+  "RIG-I-like receptor signaling pathway",
+  "Cytosolic DNA-sensing pathway",
+  "Cytokine-cytokine receptor interaction",
+  "Chemokine signaling pathway",
+  "JAK-STAT signaling pathway",
+  "IL-17 signaling pathway",
+  "TNF signaling pathway",
+  "NF-kappa B signaling pathway",
+  "Antigen processing and presentation",
+  "Phagosome",
+  "Endocytosis",
+  "Lysosome"
+)
+
+immune_inflam_pathways <- c(
+  "Phagosome",
+  "Lysosome",
+  "Endocytosis",
+  "Toll-like receptor signaling pathway",
+  "NOD-like receptor signaling pathway",
+  "RIG-I-like receptor signaling pathway",
+  "C-type lectin receptor signaling pathway",
+  "NF-kappa B signaling pathway",
+  "TNF signaling pathway",
+  "IL-17 signaling pathway",
+  "JAK-STAT signaling pathway",
+  "Chemokine signaling pathway",
+  "Cytokine-cytokine receptor interaction",
+  "Antigen processing and presentation",
+  "Leukocyte transendothelial migration",
+  "PD-L1 expression and PD-1 checkpoint pathway in cancer"
+)
+```
+
+```{r}
+immune_df <- kegg_df %>%
+  filter(
+    Regulation == "Upregulated",
+    pathway_name %in% immune_inflam_pathways
+  ) %>%
+  arrange(desc(GeneRatio_num)) %>%
+  slice_head(n = 10)
+
+top10_kegg <- kegg_df %>%
+  filter(
+    Regulation == "Upregulated",
+    #pathway_name %in% immune_inflam_pathways
+  ) %>%
+  arrange(desc(GeneRatio_num)) %>%
+  slice_head(n = 10)
+```
+
+```{r}
+a <- ggplot(immune_df,
+       aes(x = GeneRatio_num,
+           y = reorder(pathway_name, GeneRatio_num),
+           size = Count,
+           color = -log10(p.adjust))) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Regulation, scales = "free_y") +
+  scale_color_gradient(low = "orange",
+                       high = "blue") +
+  scale_size_continuous(
+    range = c(4,12))+
+  labs(
+    x = "Gene Ratio",
+    y = "KEGG Pathway",
+    color = "-log10(adj. p)",
+    size = "Gene Count"
+  ) +
+  theme_bw()+
+  theme(
+    axis.text.y = element_text(face = "bold", size = 11)
+  ) +
+  labs(
+     title = "Top 10 KEGG Immune Pathways in As"
+  )
+
+b <- ggplot(top10_kegg,
+       aes(x = GeneRatio_num,
+           y = reorder(pathway_name, GeneRatio_num),
+           size = Count,
+           color = -log10(p.adjust))) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Regulation, scales = "free_y") +
+  scale_color_gradient(low = "orange",
+                       high = "blue") +
+  scale_size_continuous(
+    range = c(4,12))+
+  labs(
+    x = "Gene Ratio",
+    y = "KEGG Pathway",
+    color = "-log10(adj. p)",
+    size = "Gene Count"
+  ) +
+  theme_bw()+
+  theme(
+    axis.text.y = element_text(face = "bold", size = 11)
+  ) +
+  labs(
+     title = "Enrichment of Top 10 Pathways (BMDCs)"
+  )
+a
+b
+```
+
+# BMDM
+
+## DEG result
+
+```{r}
+# Filter lowly expressed genes
+# Keep genes with at least 10 total counts across all samples (simple rule)
+count_matrix_B <- rowSums(Exon_count_matrix_B) >= 10
+counts_filt_B <- Exon_count_matrix_B[count_matrix_B, ]
+cat("Kept", sum(count_matrix_B), "genes out of", nrow(count_matrix_B), "\n")
+
+# Make sure condition is a factor with a baseline level
+metadata_B$condition <- factor(metadata_B$condition)
+# Optional: set reference level explicitly
+metadata_B$condition <- relevel(metadata_B$condition, ref = "LNPs")
+# Convert batch to factor
+metadata_B$batch <- factor(metadata_B$batch)
+
+# Check experimental design
+table(metadata_B$batch, metadata_B$condition)
+
+design_formula_B <- batch ~ condition
+
+dds_B <- DESeqDataSetFromMatrix(countData = counts_filt_B,
+                              colData = metadata_B,
+                              design = design_formula_B)
+dds_B <- dds_B[rowSums(counts(dds_B)) >= 10, ]
+dds_B <- DESeq(dds_B)
+res_B <- results(dds_B, contrast = c("condition", "LNPs", "MLNP2"))
+res_B <- lfcShrink(dds_B, coef = "condition_MLNP2_vs_LNPs", type = "apeglm")
+res_B <- res_B[order(res_B$padj), ]
+summary(res_B)
+deg_B <- subset(as.data.frame(res_B), padj < 0.05 & abs(log2FoldChange) >= 1)
+```
+
+## Visualization DEG
+
+```{r}
+# Transform for visualization (variance stabilizing transform)
+vsd_B <- vst(dds_B, blind = FALSE)
+
+# PCA
+PCAconM <- plotPCA(vsd_B, intgroup = "condition")+
+  scale_color_discrete(
+    name = "Treatment",
+    labels = c("LNPs", "MLNP2")
+  )
+PCAsamM <- plotPCA(vsd_B, intgroup = "sample")
+# Sample distance heatmap
+sampleDists_B <- dist(t(assay(vsd_B)))
+sampleDistMatrix_B <- as.matrix(sampleDists_B)
+heatmapdisM <- pheatmap(sampleDistMatrix_B, clustering_distance_rows = sampleDists_B,
+         clustering_distance_cols = sampleDists_B, main = "Sample distances")
+
+# MA plot & Volcano
+plotMA(res_B, ylim = c(-4, 4))
+
+volcanoMA <- EnhancedVolcano(res_B,
+  lab = rownames(res_B),
+  x = 'log2FoldChange',
+  y = 'padj',
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  title = 'MLNPs vs LNPs (B)',
+  ylim = c(0,400)
+)
+volcanoMA
+```
+
+## Visualization pathway
+
+### GO
+
+```{r}
+deg_B <- read_csv("C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_BMDM_filtered.csv")
+# Subset to the genes that are present in dataset
+genes_in_data_B <- deg_B$...1
+go<- go[go$gene %in% genes_in_data_B,] 
+
+# DEG result
+deg_B <- deg_B %>% mutate(diffexpressed = case_when(
+  log2FoldChange > 0 & padj < 0.05 ~ 'UP',
+  log2FoldChange < 0 & padj < 0.05 ~ 'DOWN',
+  padj > 0.05 ~ 'NO'))
+
+deg_B <- deg_B[deg_B$diffexpressed != 'NO', ]
+
+deg_B$diffexpressed <- gsub('DOWN', "Downregulated",
+                               gsub('UP', "Upregulated", deg_B$diffexpressed))
+
+unique(deg_B$diffexpressed)
+
+deg_results_list_B <- split(deg_B, deg_B$diffexpressed)
+
+# Run clusterProfiler on each sub-dataframe
+result_B <- lapply(names(deg_results_list_B),
+                 function(x) enricher(gene = deg_results_list_B[[x]]$...1,
+                                      TERM2GENE = go))
+
+names(result_B) <- names(deg_results_list_B)
+
+# Convert the list of enrichResults for each sample_pattern to a dataframe with the pathways
+res_df_B <- lapply(names(result_B),
+                       function(x) rbind(result_B[[x]]@result))
+
+names(res_df_B) <- names(result_B)
+
+res_df_B <- do.call(rbind, res_df_B)
+
+head(res_df_B)
+
+res_df_B<- res_df_B %>% mutate(
+  minuslog10padj = -log10(p.adjust),
+  pathway_name = gsub('\\.GOBP.*$|\\.KEGG.*$|\\.REACTOME.*$', '', rownames(res_df_B))
+)
+res_df_B <- res_df_B %>%
+  mutate(
+    BgSize = sapply(strsplit(BgRatio, "/"), function(x) as.numeric(x[1])),
+    RichFactor = Count / BgSize,
+    Pathway = Description %>%
+      gsub("^GOBP_", "", .) %>%
+      gsub("_", " ", .)
+  )
+```
+
+```{r}
+immune_activation_M <- c(
+  "GOBP_CELL_ACTIVATION_INVOLVED_IN_IMMUNE_RESPONSE",
+  "GOBP_ADAPTIVE_IMMUNE_RESPONSE",
+  "GOBP_ACTIVATION_OF_IMMUNE_RESPONSE",
+  "GOBP_ENDOCYTOSIS",
+  "GOBP_MYELOID_CELL_DIFFERENTIATION",
+  "GOBP_INFLAMMATORY_RESPONSE",
+  "GOBP_CELL_ACTIVATION",
+  "GOBP_MACROPHAGE_ACTIVATION",
+  "GOBP_PHAGOCYTOSIS",
+  "GOBP_CELL_ACTIVATION_INVOLVED_IN_IMMUNE_RESPONSE"
+)
+# Filter the dataset for the selected pathways and calculate qscore
+filtered_data_M <- subset(res_df_B, Description %in% immune_activation_M) %>%
+  mutate(
+    BgSize = sapply(strsplit(BgRatio, "/"), function(x) as.numeric(x[1])),
+    RichFactor = Count / BgSize,
+    Pathway = Description %>%
+      gsub("^GOBP_", "", .) %>%
+      gsub("_", " ", .)
+  ) %>%
+  filter(pathway_name == "Upregulated")
+
+#Plot
+immuneM <- ggplot(
+  filtered_data_M,
+  aes(
+    x = RichFactor,
+    y = reorder(Pathway, RichFactor),
+    size = Count,
+    color = -log10(p.adjust)
+  )
+) +
+  geom_point(alpha = 0.8) +
+  scale_color_gradient(
+    low = "blue",
+    high = "orange"
+  ) +
+  scale_size_continuous(
+    range = c(4,12),
+    breaks = c(5,10,20,30)
+  ) +
+  theme_bw()+
+  theme(
+    axis.text.y = element_text(face = "bold", size = 10)
+  ) +
+  labs(
+    x = "Rich Factor",
+    y = "GO Pathway",
+    size = "Gene Count",
+    color = "-log10(adj.p)",
+    title = "Upregulated Immune Pathways in BMDMs"
+  )
+print(immuneM)
+```
+
+```{r}
+#top10
+top10m <- c(
+  "GOBP_REGULATION_OF_RESPONSE_TO_EXTERNAL_STIMULUS",
+  "GOBP_REGULATION_OF_IMMUNE_SYSTEM_PROCESS",
+  "GOBP_CYTOKINE_PRODUCTION",
+  "GOBP_CELL_ACTIVATION",
+  "GOBP_INFLAMMATORY_RESPONSE",
+  "GOBP_POSITIVE_REGULATION_OF_GENE_EXPRESSION",
+  "GOBP_NEGATIVE_REGULATION_OF_MULTICELLULAR_ORGANISMAL_PROCESS",
+  "GOBP_REGULATION_OF_DEFENSE_RESPONSE",
+  "GOBP_REGULATION_OF_RESPONSE_TO_BIOTIC_STIMULUS",
+  "GOBP_REGULATION_OF_IMMUNE_RESPONSE"
+)
+
+top10_pathways_M <- subset(res_df_A, Description %in% top10m) %>%
+  mutate(
+    BgSize = sapply(strsplit(BgRatio, "/"), function(x) as.numeric(x[1])),
+    RichFactor = Count / BgSize,
+    Pathway = Description %>%
+      gsub("^GOBP_", "", .) %>%
+      gsub("_", " ", .)
+  ) %>%
+  filter(pathway_name == "Upregulated")%>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10)
+
+top10_pathways_M[, c("Pathway",
+                   "Count",
+                   "p.adjust",
+                   "RichFactor")]
+res_df_B$group <- rownames(res_df_B)
+
+
+top10_B <- ggplot(top10_pathways_M,
+       aes(x = RichFactor,
+           y = reorder(Pathway, RichFactor))) +
+  geom_point(aes(size = Count,
+                 color = -log10(p.adjust))) +
+  scale_color_gradient(
+    low = "orange",
+    high = "blue"
+  ) +
+    scale_size_continuous(
+    range = c(4,12),
+    name = "Gene Count",) +
+  labs(
+    x = "Rich Factor",
+    y = "GO Pathway",
+    color = "-log10(adj.p)",
+    size = "Gene Count",
+    title = "Top 10 GO:BP Enriched Pathways in Bs"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.y = element_text(face = "bold", size = 9)
+  )
+top10_B
+```
+
+### KEGG
+
+```{r}
+#Change to Entrez IDs
+deg_B$ENTREZID <- mapIds(
+  org.Mm.eg.db,
+  keys = deg_B$...1,
+  keytype = "SYMBOL",
+  column = "ENTREZID",
+  multiVals = "first"
+)
+deg_B <- deg_B[!is.na(deg_B$ENTREZID), ]
+deg_results_list_B <- split(
+  deg_B,
+  deg_B$diffexpressed
+)
+result_B <- lapply(
+  names(deg_results_list_B),
+  function(x) enrichKEGG(
+    gene = na.omit(deg_results_list_B[[x]]$ENTREZID),
+    organism = "mmu",
+    pvalueCutoff = 0.05
+  )
+)
+names(result_B) <- names(deg_results_list_B)
+```
+
+```{r}
+kegg_df_M <- do.call(
+  rbind,
+  lapply(names(result_B), function(x){
+
+    df <- as.data.frame(result_B[[x]])
+
+    df$Regulation <- x
+
+    df
+  })
+)
+
+head(kegg_df_M)
+dim(kegg_df_M)
+
+# Convert GeneRatio from "5/100" to numeric
+kegg_df_M$GeneRatio_num <- sapply(
+  kegg_df_M$GeneRatio,
+  function(x) eval(parse(text = x))
+)
+
+kegg_df_M <- kegg_df %>%
+  mutate(
+    pathway_name = str_remove(Description,
+                              " - Mus musculus \\(house mouse\\)$")
+  )
+```
+
+```{r}
+immune_df_M <- kegg_df_M %>%
+  filter(
+    Regulation == "Upregulated",
+    pathway_name %in% immune_inflam_pathways
+  ) %>%
+  arrange(desc(GeneRatio_num)) %>%
+  slice_head(n = 10)
+
+top10_kegg_M <- kegg_df_M %>%
+  filter(
+    Regulation == "Upregulated",
+    #pathway_name %in% immune_inflam_pathways
+  ) %>%
+  arrange(desc(GeneRatio_num)) %>%
+  slice_head(n = 10)
+```
+
+```{r}
+aM <- ggplot(immune_df_M,
+       aes(x = GeneRatio_num,
+           y = reorder(pathway_name, GeneRatio_num),
+           size = Count,
+           color = -log10(p.adjust))) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Regulation, scales = "free_y") +
+  scale_color_gradient(low = "orange",
+                       high = "blue") +
+  scale_size_continuous(
+    range = c(4,12))+
+  labs(
+    x = "Gene Ratio",
+    y = "KEGG Pathway",
+    color = "-log10(adj. p)",
+    size = "Gene Count"
+  ) +
+  theme_bw()+
+  theme(
+    axis.text.y = element_text(face = "bold", size = 9)
+  ) +
+  labs(
+     title = "Top 10 KEGG Immune Pathways in BMDMs"
+  )
+
+bM <- ggplot(top10_kegg_M,
+       aes(x = GeneRatio_num,
+           y = reorder(pathway_name, GeneRatio_num),
+           size = Count,
+           color = -log10(p.adjust))) +
+  geom_point(alpha = 0.8) +
+  facet_wrap(~Regulation, scales = "free_y") +
+  scale_color_gradient(low = "orange",
+                       high = "blue") +
+  scale_size_continuous(
+    range = c(4,12))+
+  labs(
+    x = "Gene Ratio",
+    y = "KEGG Pathway",
+    color = "-log10(adj. p)",
+    size = "Gene Count"
+  ) +
+  theme_bw()+
+  theme(
+    axis.text.y = element_text(face = "bold", size = 9)
+  ) +
+  labs(
+     title = "Enrichment of Top 10 Pathways (BMDMs)"
+  )
+aM
+bM
+```
+
+## Overlap
+
+```{r}
+library(dplyr)
+library(writexl)
+
+# Extract KEGG results
+bmdm_res <- result_B$Upregulated@result %>%
+  select(ID, Description, B_padj = p.adjust)
+
+A_res <- result_A$Upregulated@result %>%
+  select(ID, Description, A_padj = p.adjust)
+
+# Combine
+all_pathways <- full_join(
+  bmdm_res,
+  A_res,
+  by = c("ID", "Description")
+) %>%
+  mutate(
+    Category = case_when(
+      !is.na(B_padj) & !is.na(A_padj) ~ "Shared",
+      !is.na(B_padj) & is.na(A_padj) ~ "B_Unique",
+      is.na(B_padj) & !is.na(A_padj) ~ "A_Unique"
+    ),
+    
+    # Use the more significant p.adjust for ranking shared pathways
+    Rank_padj = pmin(B_padj, A_padj, na.rm = TRUE)
+  )
+
+top10_shared <- all_pathways %>%
+  filter(Category == "Shared") %>%
+  arrange(Rank_padj) %>%
+  slice_head(n = 10)
+top10_bmdm <- all_pathways %>%
+  filter(Category == "B_Unique") %>%
+  arrange(B_padj) %>%
+  slice_head(n = 10)
+top10_A <- all_pathways %>%
+  filter(Category == "A_Unique") %>%
+  arrange(A_padj) %>%
+  slice_head(n = 10)
+top10_final <- bind_rows(
+  top10_shared,
+  top10_bmdm,
+  top10_A
+)
+
+top10_final
+# Export to Excel
+write_xlsx(
+  top10_final,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/KEGG_Pathway_Overlap_B_A.xlsx"
+)
+```
+
+```{r}
+# Top 10 B pathways
+bmdm_top10 <- result_B$Upregulated@result %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Source = "B")
+
+# Top 10 A pathways
+A_top10 <- result_A$Upregulated@result %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Source = "A")
+
+# Identify overlap among top 10 pathways
+shared_top10 <- intersect(
+  bmdm_top10$Description,
+  A_top10$Description
+)
+
+# Combine
+top10_compare <- bind_rows(bmdm_top10, A_top10) %>%
+  mutate(
+    Category = case_when(
+      Description %in% shared_top10 ~ "Shared",
+      Source == "B" ~ "B_Unique",
+      Source == "A" ~ "A_Unique"
+    )
+  ) %>%
+  select(
+    Source,
+    Category,
+    ID,
+    Description,
+    GeneRatio,
+    Count,
+    pvalue,
+    p.adjust
+  )
+
+write_xlsx(
+  top10_compare,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/Top10_KEGG_B_A.xlsx"
+)
+
+top10_compare
+```
+
+```{r}
+library(ggVennDiagram)
+
+pathway_list <- list(
+  B = bmdm_pathways,
+  A = A_pathways
+)
+
+ggVennDiagram(pathway_list,
+              label_alpha = 0) +
+  scale_fill_gradient(
+    low = "white",
+    high = "steelblue"
+  )
+```
+
+```{r}
+# Create pathway lists
+shared <- intersect(top10C, top10m)
+A_unique <- setdiff(top10C, top10m)
+B_unique <- setdiff(top10m, top10C)
+
+
+A_tbl <- res_df_A %>%
+  filter(
+    pathway_name == "Upregulated",
+    Description %in% top10C
+  ) %>%
+  arrange(p.adjust) %>%
+  distinct(Description, .keep_all = TRUE)%>%
+  select(
+    Description,
+    A_pvalue = pvalue,
+    A_padj = p.adjust,
+    A_qvalue = qvalue,
+    A_Count = Count
+  )
+
+bmdm_tbl <- res_df_B %>%
+  filter(
+    pathway_name == "Upregulated",
+    Description %in% top10m
+  ) %>%
+  arrange(p.adjust) %>%
+  distinct(Description, .keep_all = TRUE)%>%
+  select(
+    Description,
+    B_pvalue = pvalue,
+    B_padj = p.adjust,
+    B_qvalue = qvalue,
+    B_Count = Count
+  )
+
+# Merge
+summary_GO <- full_join(
+  A_tbl,
+  bmdm_tbl,
+  by = "Description"
+) %>%
+  mutate(
+    Status = case_when(
+      Description %in% shared ~ "Shared",
+      Description %in% A_unique ~ "A_Unique",
+      Description %in% B_unique ~ "B_Unique"
+    ),
+    Pathway = gsub("^GOBP_", "", Description),
+    Pathway = gsub("_", " ", Pathway)
+  ) %>%
+  select(
+    Pathway,
+    Status,
+    A_pvalue,
+    A_padj,
+    A_qvalue,
+    A_Count,
+    B_pvalue,
+    B_padj,
+    B_qvalue,
+    B_Count
+  ) %>%
+  arrange(Status)
+
+summary_GO
+write_xlsx(
+  summary_GO,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/Top_10_GO_summary.xlsx"
+)
+```
+
+# Save file
+
+```{r}
+write.csv(as.data.frame(res_A), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_A.csv", row.names = TRUE)
+write.csv(deg_A, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_A_filtered.csv", row.names = TRUE)
+write.csv(as.data.frame(res_B), file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_B.csv", row.names = TRUE)
+write.csv(deg_B, file =  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/DESeq2_B_filtered.csv", row.names = TRUE)
+
+```
+
+```{r}
+# Save
+plots <- list(
+  Buble_plot_A = immune,
+  Buble_plot_B = immuneM,
+  Top_10_A = top10_A,
+  Top_10_B = top10_B
+)
+
+for (name in names(plots)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R3",
+    plot = plots[[name]],
+    width = 9,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+```
+
+```{r}
+plots2 <- list(
+  PCA_Condition_B = PCAconM,
+  PCA_Sample_B = PCAsamM,
+  PCA_Condition_A = PCAcon,
+  PCA_Sample_A = PCAsam,
+  Heatmap_distance_A = heatmapdis,
+  Heatmap_distance_B = heatmapdisM,
+  Volcano_plot_A = volcanoCA,
+  Volcano_plot_B = volcanoMA
+)
+
+for (name in names(plots2)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R3",
+    plot = plots2[[name]],
+    width = 6,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+```
+
+```{r}
+# Save
+plots_kegg <- list(
+  Buble_plot_kegg_A = a,
+  Buble_plot_kegg_B = aM,
+  Top_10_kegg_A = b,
+  Top_10_kegg_B = bM
+)
+
+for (name in names(plots_kegg)) {
+  ggsave(
+    filename = paste0(name, ".png"),
+    path = "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/Figure/R3",
+    plot = plots_kegg[[name]],
+    width = 9,
+    height = 5,
+    dpi = 300,
+    units = "in"
+  )
+}
+```
+
+```{r}
+write.csv(
+  res_df_A,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/BMDC_GSEA_NES_FDR.csv",
+  row.names = FALSE
+)
+write.csv(
+  res_df_B,
+  "C:/Users/admin/OneDrive - CTCP Giai Phap Gene/Work/Experiment result/RStudio/Mannose LNPs/RNAseq_NguyenNguyen/Matrix_count/df/R2/BMDM_GSEA_NES_FDR.csv",
+  row.names = FALSE
+)
+```
