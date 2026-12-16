@@ -19,3 +19,6 @@ Software
 R / RStudio
 DESeq2
 ggplot2
+
+File RNAseq_Analysis.qmd: MLNP2-Control vs LNPs-Control
+File RNAseq_Analysis_v2.qmd: MLNP2 vs LNPs
